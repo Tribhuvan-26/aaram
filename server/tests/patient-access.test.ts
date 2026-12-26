@@ -39,14 +39,44 @@ it("lets a nurse read an assigned patient, with an unshifted birth date", async 
 });
 
 it.each([
-  ["never assigned", "anjali", patient(4)],
-  ["whose assignment has ended", "rahul", patient(2)],
   ["who is inactive", "anjali", patient(6)],
   ["who does not exist", "anjali", patient(9)],
 ])("hides a patient %s from the nurse", async (_name, user, id) => {
   const res = await getPatient(user, id);
   expect(res.status).toBe(404);
   expect(res.body).toEqual({ error: "Patient not found or unavailable" });
+});
+
+it.each([
+  ["never assigned", "anjali", patient(4)],
+  ["whose assignment has ended", "rahul", patient(2)],
+])("lets the nurse read, but not change, a patient %s", async (_n, user, id) => {
+  expect((await getPatient(user, id)).status).toBe(200);
+  for (const [method, path, body] of [
+    ["patch", "/care", { memory_impairment: true }],
+    ["post", "/observations", { capture_type: "text", raw_transcript: "x" }],
+    ["post", "/visitors", { full_name: "x" }],
+    ["post", "/questions", { question: "x" }],
+  ] as const) {
+    const res = await request(app)
+      [method](`/api/v1/patients/${id}${path}`)
+      .set("Authorization", `Bearer ${tokens[user]}`)
+      .send(body);
+    expect(res.status, path).toBe(404);
+  }
+});
+
+it("lists the whole home on request, without inactive patients", async () => {
+  const res = await request(app)
+    .get("/api/v1/patients?scope=home&limit=100")
+    .set("Authorization", `Bearer ${tokens.rahul}`);
+  const codes = res.body.patients.map(
+    (p: { patient_code: string }) => p.patient_code
+  );
+  expect(codes).toEqual(
+    expect.arrayContaining(["P001", "P002", "P003", "P004", "P005"])
+  );
+  expect(codes).not.toContain("P006");
 });
 
 it("lets an admin read an unassigned patient", async () => {

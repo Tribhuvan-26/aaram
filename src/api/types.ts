@@ -3,6 +3,7 @@ export type ApiUser = { id: string; full_name: string; email: string; role: 'nur
 
 export type ApiPatient = {
   id: string; full_name: string; date_of_birth: string | null; room_number: string | null; preferred_language: string | null;
+  memory_impairment: boolean;
 };
 
 export type ApiAssignment = { nurse_id: string; nurse_name: string; ended_at: string | null };
@@ -24,7 +25,8 @@ export type ApiFact = {
 export type ApiHandover = {
   id: string; patient_id: string; outgoing_nurse_id: string; outgoing_nurse_name: string;
   incoming_nurse_id: string | null; incoming_nurse_name: string | null; period_end: string; summary: string;
-  status: 'draft' | 'confirmed' | 'acknowledged'; acknowledged_at: string | null; created_at: string;
+  status: 'draft' | 'confirmed' | 'acknowledged' | 'rejected'; acknowledged_at: string | null;
+  rejected_by: string | null; rejected_by_name: string | null; rejected_at: string | null; taken_back_at: string | null; created_at: string;
   items: { text: string; source_observation_ids: string[] }[];
 };
 
@@ -40,13 +42,19 @@ export type ApiAnswer = {
 export type ApiContact = { full_name: string; relationship: string; email: string; phone: string; updated_at: string };
 
 export type ApiVisitor = {
-  id: string; patient_id: string; full_name: string; relationship: string | null; visited_at: string;
+  id: string; patient_id: string; recorded_by: string; recorded_by_name: string; full_name: string; relationship: string | null;
+  visit_purpose: string | null; photo_ref: string | null; voice_message_ref: string | null; voice_ms: number;
+  prompt_language: string | null; consent_given: boolean; visited_at: string;
   check_status: 'not_checked' | 'waiting' | 'approved' | 'refused'; check_method: 'email' | 'phone' | null;
   check_contact_name: string | null; checked_by_name: string | null; checked_at: string | null;
   check_email_sent_at: string | null; check_expires_at: string | null;
 };
 
+export type ApiActivity = {
+  id: string; actor_id: string; actor_name: string; patient_id: string; action: string; entity_id: string; created_at: string;
+};
+
 export type PatientRecord = {
-  visitors: ApiVisitor[]; contact: ApiContact | null;
   patient: ApiPatient; notes: ApiNote[]; facts: ApiFact[]; handovers: ApiHandover[]; assignments: ApiAssignment[];
+  visitors: ApiVisitor[]; contact: ApiContact | null;
 };

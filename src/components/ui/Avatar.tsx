@@ -1,6 +1,7 @@
 import { Image } from 'expo-image';
 import { StyleSheet, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
+import { isMediaUrl, mediaSource } from '@/api/client';
 import { initials } from '@/lib/format';
 import { avatarTints, color, radius, type } from '@/theme';
 import { AppText } from './AppText';
@@ -13,7 +14,7 @@ const tintOf = (name: string) => avatarTints[[...name].reduce((sum, c) => (sum *
 export function Avatar({ name, size, photoUri, a11yLabel }: Props) {
   const shape = { width: size, height: size, borderRadius: size >= 96 ? radius.md : radius.pill };
   const label = { accessible: !!a11yLabel, accessibilityLabel: a11yLabel, accessibilityRole: 'image' as const };
-  if (photoUri) return <Image source={{ uri: photoUri }} style={[shape, styles.photo]} contentFit="cover" {...label} />;
+  if (photoUri) return <Image source={mediaSource(photoUri)} cachePolicy={isMediaUrl(photoUri) ? 'memory' : 'disk'} style={[shape, styles.photo]} contentFit="cover" {...label} />;
   const text = size >= 88 ? type.display : size >= 56 ? type.section : size >= 44 ? type.bodyStrong : type.caption;
   const tint = tintOf(name);
   return (

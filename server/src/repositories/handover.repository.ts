@@ -27,7 +27,9 @@ export interface Handover {
   is_generated: boolean;
   outgoing_nurse_id: string;
   incoming_nurse_id: string | null;
-  status: "draft" | "confirmed" | "acknowledged";
+  status: "draft" | "confirmed" | "acknowledged" | "rejected";
+  rejected_by: string | null;
+  taken_back_at: Date | null;
 }
 
 const SELECT_HANDOVER = `
@@ -40,6 +42,10 @@ const SELECT_HANDOVER = `
          h.period_start, h.period_end, h.summary, h.items, h.status,
          h.generation_id IS NOT NULL AS is_generated,
          h.confirmed_at, h.acknowledged_at, h.created_at,
+         h.rejected_by,
+         (SELECT u.full_name FROM users u WHERE u.id = h.rejected_by)
+           AS rejected_by_name,
+         h.rejected_at, h.taken_back_at,
          ARRAY(
            SELECT hs.observation_id::text FROM handover_sources hs
            WHERE hs.handover_id = h.id
@@ -146,4 +152,26 @@ export async function acknowledgeHandover(
      WHERE id = $1`,
     [handoverId, nurseId]
   );
+}
+
+export async function rejectHandover(
+  db: Db,
+  handoverId: string,
+  nurseId: string
+): Promise<void> {
+  await db.query(
+    `UPDATE handovers
+     SET status = 'rejected', rejected_at = NOW(), rejected_by = $2
+     WHERE id = $1`,
+    [handoverId, nurseId]
+  );
+}
+
+export async function takeBackHandover(
+  db: Db,
+  handoverId: string
+): Promise<void> {
+  await db.query("UPDATE handovers SET taken_back_at = NOW() WHERE id = $1", [
+    handoverId,
+  ]);
 }

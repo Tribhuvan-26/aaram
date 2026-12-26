@@ -47,7 +47,12 @@ export async function failExhaustedJobs(db: Db): Promise<void> {
   );
 }
 
-export async function claimJobs(db: Db, limit: number): Promise<ClaimedJob[]> {
+/** With an observation ID, claims only the jobs of that note, without waiting. */
+export async function claimJobs(
+  db: Db,
+  limit: number,
+  observationId?: string
+): Promise<ClaimedJob[]> {
   const result = await db.query<ClaimedJob>(
     `WITH claimed AS (
        UPDATE processing_jobs
@@ -58,8 +63,10 @@ export async function claimJobs(db: Db, limit: number): Promise<ClaimedJob[]> {
          SELECT id FROM processing_jobs
          WHERE job_type = 'structure_note'
            AND attempts < max_attempts
+           AND ($2::uuid IS NULL OR observation_id = $2)
            AND (
-             (status = 'pending' AND available_at <= NOW())
+             (status = 'pending'
+               AND ($2::uuid IS NOT NULL OR available_at <= NOW()))
              OR (status = 'processing' AND lease_expires_at <= NOW())
            )
          ORDER BY available_at, id
@@ -76,7 +83,7 @@ export async function claimJobs(db: Db, limit: number): Promise<ClaimedJob[]> {
      FROM claimed c
      JOIN observations o ON o.id = c.observation_id
      LEFT JOIN observation_revisions r ON r.id = c.revision_id`,
-    [limit]
+    [limit, observationId]
   );
   return result.rows;
 }

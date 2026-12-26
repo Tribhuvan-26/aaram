@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { buildSeed } from '@/data/mock';
 import type {
-  AuditEntry, Category, Decision, Draft, FirstContact, Handover, HandoverRequest, Language, Note, Nurse, Patient, Visitor, VisitorCheck,
+  AuditEntry, Category, Decision, Draft, FirstContact, Handover, HandoverRequest, Language, Note, Nurse, Patient, Visitor,
 } from '@/data/types';
 import { canReject, isOpen, moveAssignment, openHandover } from '@/lib/handover';
 import { makeId } from '@/lib/id';
@@ -20,7 +20,8 @@ type OrgData = {
 
 type State = OrgData & {
   orgId: string; currentNurseId: string; offline: boolean; draft: Draft | null;
-  contacts: Record<string, FirstContact>; checks: VisitorCheck[]; // only with the server
+  contacts: Record<string, FirstContact>; // only with the server, by patient
+  unreachable: boolean; // only with a server: the last load failed
 };
 
 type Actions = {
@@ -40,6 +41,8 @@ type Actions = {
   setRoom: (patientId: string, room: string) => void;
   addVisitor: (input: VisitorInput) => void;
   updateVisitor: (id: string, input: VisitorInput) => void;
+  recordVisit: (id: string, visit: Pick<VisitorInput, 'visitPurpose' | 'voiceUri' | 'voiceMs'>) => void;
+  setDementia: (patientId: string, on: boolean) => void;
   setOffline: (on: boolean) => void;
   syncNow: () => void;
   switchNurse: (id: string) => void;
@@ -47,7 +50,7 @@ type Actions = {
 };
 
 const freshState = (orgId: string, currentNurseId: string): State => ({
-  ...buildSeed(Date.now(), orgId), orgId, currentNurseId, offline: false, draft: null, contacts: {}, checks: [],
+  ...buildSeed(Date.now(), orgId), orgId, currentNurseId, offline: false, draft: null, unreachable: false, contacts: {},
 });
 
 // The other homes, set aside while someone else is signed in. A backend will replace this.
@@ -218,6 +221,24 @@ export const useAppStore = create<State & Actions>()((set, get) => {
       return {
         patients: s.patients.map((p) => (p.id === patientId ? { ...p, room: room.trim() || null } : p)),
         audit: [...s.audit, entry(s, 'edit', 'room', patientId, patientId)],
+      };
+    }),
+
+    setDementia: (patientId, on) => set((s) => {
+      if (!isAssigned(s, patientId)) return s;
+      return {
+        patients: s.patients.map((p) => (p.id === patientId ? { ...p, isDementia: on } : p)),
+        audit: [...s.audit, entry(s, 'edit', 'patient', patientId, patientId)],
+      };
+    }),
+
+    // This visit replaces the last one, so an old message is never played for a newer visit.
+    recordVisit: (id, visit) => set((s) => {
+      const old = s.visitors.find((v) => v.id === id);
+      if (!old || !isAssigned(s, old.patientId)) return s;
+      return {
+        visitors: s.visitors.map((v) => (v.id === id ? { ...v, ...visit, visitedAt: Date.now() } : v)),
+        audit: [...s.audit, entry(s, 'visit', 'visitor', id, old.patientId)],
       };
     }),
 

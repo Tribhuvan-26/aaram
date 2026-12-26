@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ageOn, languageOf, toAppData, toCategory } from '@/api/map';
+import { ageOn, languageOf, showRoom, storeRoom, toAppData, toCategory } from '@/api/map';
 import type { ApiFact, ApiHandover, ApiNote, PatientRecord } from '@/api/types';
 import { makeUuid } from '@/lib/id';
 
@@ -14,11 +14,11 @@ const fact = (patch: Partial<ApiFact>): ApiFact => ({
 });
 const handover = (patch: Partial<ApiHandover>): ApiHandover => ({
   id: 'h1', patient_id: 'p1', outgoing_nurse_id: 'other', outgoing_nurse_name: 'Rahul Kumar', incoming_nurse_id: null, incoming_nurse_name: null,
-  period_end: '2026-01-05T14:00:00.000Z', summary: '- Slept.', status: 'confirmed', acknowledged_at: null, created_at: '', items: [], ...patch,
+  rejected_by: null, rejected_by_name: null, rejected_at: null, taken_back_at: null, period_end: '2026-01-05T14:00:00.000Z', summary: '- Slept.', status: 'confirmed', acknowledged_at: null, created_at: '', items: [], ...patch,
 });
 const load = (patch: Partial<PatientRecord>) => toAppData(me, 'en-IN', [{
-  patient: { id: 'p1', full_name: 'Lakshmi Devi', date_of_birth: '1948-05-12', room_number: '101', preferred_language: 'te' },
-  notes: [note], facts: [], handovers: [], assignments: [], visitors: [], contact: null, ...patch,
+  patient: { id: 'p1', full_name: 'Lakshmi Devi', date_of_birth: '1948-05-12', room_number: '101', preferred_language: 'te', memory_impairment: false },
+  notes: [note], facts: [], handovers: [], visitors: [], contact: null, assignments: [{ nurse_id: 'me', nurse_name: 'Anjali Rao', ended_at: null }], ...patch,
 }], Date.parse('2026-01-06T00:00:00Z'));
 
 describe('server data', () => {
@@ -37,15 +37,16 @@ describe('server data', () => {
   });
 
   it('shows who to call first, and whether they know a visitor', () => {
-    const { contacts, checks } = load({
+    const { contacts, visitors } = load({
       contact: { full_name: 'Suresh Devi', relationship: 'Son', email: 'suresh@example.com', phone: '+91 98765 43210', updated_at: '2026-01-05T10:00:00.000Z' },
       visitors: [{
-        id: 'v1', patient_id: 'p1', full_name: 'Ravi Kumar', relationship: null, visited_at: '2026-01-05T10:00:00.000Z', check_status: 'waiting',
+        id: 'v1', patient_id: 'p1', full_name: 'Ravi Kumar', relationship: null, recorded_by: 'me', recorded_by_name: 'Anjali Rao', visit_purpose: null, photo_ref: null,
+        voice_message_ref: null, voice_ms: 0, prompt_language: null, consent_given: false, visited_at: '2026-01-05T10:00:00.000Z', check_status: 'waiting',
         check_method: null, check_contact_name: 'Suresh Devi', checked_by_name: null, checked_at: null, check_email_sent_at: null, check_expires_at: null,
       }],
     });
     expect(contacts.p1.phone).toBe('+91 98765 43210');
-    expect(checks).toMatchObject([{ name: 'Ravi Kumar', relationship: '', status: 'waiting', emailSent: false }]);
+    expect(visitors).toMatchObject([{ name: 'Ravi Kumar', relationship: '', check: { status: 'waiting', emailSent: false } }]);
     expect(load({}).contacts).toEqual({});
   });
 
@@ -63,6 +64,34 @@ describe('server data', () => {
     expect(waiting({ incoming_nurse_id: 'third' })).toBe(0);
     expect(waiting({ outgoing_nurse_id: 'me' })).toBe(0);
     expect(waiting({ status: 'draft' })).toBe(0);
+  });
+
+  it('shows a rejection to the nurse who sent it, until they have seen it', () => {
+    const rejected = { status: 'rejected' as const, outgoing_nurse_id: 'me', rejected_by: 'other', rejected_by_name: 'Rahul Kumar', rejected_at: '2026-01-05T15:00:00.000Z' };
+    expect(load({ handovers: [handover(rejected)] }).handovers).toMatchObject([{ returned: true, fromId: 'other', rejectedAt: null }]);
+    expect(load({ handovers: [handover({ ...rejected, taken_back_at: '2026-01-05T16:00:00.000Z' })] }).handovers)
+      .toMatchObject([{ returned: false, rejectedBy: 'other', rejectedAt: Date.parse('2026-01-05T15:00:00Z') }]);
+  });
+
+  it('reads patients of other nurses without being assigned, and sees who their handovers wait for', () => {
+    const data = load({ assignments: [{ nurse_id: 'third', nurse_name: 'Priya Reddy', ended_at: null }], handovers: [handover({ incoming_nurse_id: 'third' })] });
+    expect(data.patients).toHaveLength(1);
+    expect(data.nurses[0].assignedPatientIds).toEqual([]);
+    expect(data.handovers).toMatchObject([{ toId: 'third', acknowledgedAt: null }]);
+  });
+
+  it('keeps activity oldest first and leaves out steps nobody needs', () => {
+    const step = (id: string, action: string, time: string) => ({ id, actor_id: 'n9', actor_name: 'Priya Reddy', patient_id: 'p1', action, entity_id: 'e', created_at: time });
+    const data = toAppData(me, 'en-IN', [], 0, [
+      step('c', 'handover.rejected', '2026-01-05T12:00:00Z'), step('b', 'handover.created', '2026-01-05T11:00:00Z'), step('a', 'visitor.visited', '2026-01-05T10:00:00Z'),
+    ]);
+    expect(data.audit.map((e) => [e.id, e.action, e.entity])).toEqual([['a', 'visit', 'visitor'], ['c', 'reject', 'handover']]);
+    expect(data.nurses.map((n) => n.name)).toContain('Priya Reddy');
+  });
+
+  it('writes a room once, however the nurse types it', () => {
+    expect([showRoom('101'), showRoom('12, window bed'), showRoom('Garden wing'), showRoom(null)]).toEqual(['Room 101', 'Room 12, window bed', 'Garden wing', null]);
+    expect([storeRoom('Room 101'), storeRoom(' garden wing '), storeRoom(' ')]).toEqual(['101', 'garden wing', null]);
   });
 
   it('puts the signed-in nurse first and knows every author', () => {

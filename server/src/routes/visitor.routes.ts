@@ -6,6 +6,7 @@ import * as service from "../services/visitor.service.js";
 import type { AuthenticatedRequest } from "../types/auth.js";
 import {
   id,
+  language,
   mediaRef,
   pageSchema,
   parse,
@@ -17,6 +18,8 @@ import {
 // Mounted behind requireAuth and requirePatientAccess.
 export const visitorRouter = Router({ mergeParams: true });
 
+const voiceMs = z.number().int().min(0).max(120_000);
+
 const createSchema = z
   .object({
     full_name: text(200),
@@ -27,6 +30,8 @@ const createSchema = z
     voice_message_ref: mediaRef.optional(),
     consent_given: z.boolean().default(false),
     visited_at: timestamp().optional(),
+    prompt_language: language.optional(),
+    voice_ms: voiceMs.optional(),
   })
   .refine(
     (visitor) =>
@@ -34,6 +39,29 @@ const createSchema = z
       !(visitor.photo_ref || visitor.voice_message_ref),
     { path: ["consent_given"] }
   );
+
+const updateSchema = z
+  .object({
+    full_name: text(200),
+    relationship: text(100).nullable(),
+    visit_purpose: text(500).nullable(),
+    caption: text(500).nullable(),
+    photo_ref: mediaRef.nullable(),
+    voice_message_ref: mediaRef.nullable(),
+    voice_ms: voiceMs,
+    consent_given: z.boolean(),
+    prompt_language: language.nullable(),
+  })
+  .partial()
+  .refine((changes) => Object.keys(changes).length > 0);
+
+const visitSchema = z.object({
+  visit_purpose: text(500),
+  voice_message_ref: mediaRef.optional(),
+  voice_ms: voiceMs.optional(),
+});
+
+const visitorParams = patientParams.extend({ visitorId: id });
 
 visitorRouter.get("/", async (req, res) => {
   const { patientId } = parse(patientParams, req.params);
@@ -49,13 +77,40 @@ visitorRouter.post("/", async (req: AuthenticatedRequest, res) => {
   });
 });
 
+visitorRouter.patch("/:visitorId", async (req: AuthenticatedRequest, res) => {
+  const { patientId, visitorId } = parse(visitorParams, req.params);
+  const changes = parse(updateSchema, req.body);
+  res.json({
+    visitor: await service.updateVisitor(
+      req.user!,
+      patientId,
+      visitorId,
+      changes
+    ),
+  });
+});
+
+visitorRouter.post(
+  "/:visitorId/visits",
+  async (req: AuthenticatedRequest, res) => {
+    const { patientId, visitorId } = parse(visitorParams, req.params);
+    const visit = parse(visitSchema, req.body);
+    res.json({
+      visitor: await service.recordVisit(
+        req.user!,
+        patientId,
+        visitorId,
+        visit
+      ),
+    });
+  }
+);
+
 // updated_at of the contact on the nurse's screen, so an answer is never saved under another name.
 const phoneSchema = z.object({
   known: z.boolean(),
   contact_updated_at: timestamp(),
 });
-
-const visitorParams = patientParams.extend({ visitorId: id });
 
 visitorRouter.post("/:visitorId/check-email", async (req: AuthenticatedRequest, res) => {
   const { patientId, visitorId } = parse(visitorParams, req.params);

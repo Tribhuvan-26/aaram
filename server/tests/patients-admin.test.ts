@@ -76,14 +76,17 @@ it("can deactivate and reactivate a patient", async () => {
 
 it("grants and removes access through assignments", async () => {
   const id = await newPatient(admin);
-  expect((await priya.get(`/patients/${id}`)).status).toBe(404);
+  // Everyone may read; an assignment decides who may change something.
+  const change = async () =>
+    (await priya.patch(`/patients/${id}/care`, { room_number: "7" })).status;
+  expect(await change()).toBe(404);
 
   const res = await admin.post(`/patients/${id}/assignments`, {
     nurse_id: NURSE.priya,
   });
   expect(res.status).toBe(201);
   const assignment = res.body.assignment.id;
-  expect((await priya.get(`/patients/${id}`)).status).toBe(200);
+  expect(await change()).toBe(200);
   expect(
     (await admin.post(`/patients/${id}/assignments`, { nurse_id: NURSE.priya }))
       .status
@@ -102,7 +105,7 @@ it("grants and removes access through assignments", async () => {
   const end = `/patients/${id}/assignments/${assignment}/end`;
   expect((await admin.post(end)).status).toBe(200);
   expect((await admin.post(end)).status).toBe(404);
-  expect((await priya.get(`/patients/${id}`)).status).toBe(404);
+  expect(await change()).toBe(404);
   expect(await auditActions(assignment)).toEqual([
     "assignment.created",
     "assignment.ended",

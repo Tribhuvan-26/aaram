@@ -1,9 +1,12 @@
 import { useState } from 'react';
+import { errorMessage, SERVER } from '@/api/client';
+import { updateCare } from '@/api/server';
 import { StyleSheet, TextInput, View } from 'react-native';
-import { AppText, PrimaryButton, SecondaryButton, TextButton } from '@/components/ui';
+import { AppText, CheckRow, PrimaryButton, SecondaryButton, TextButton } from '@/components/ui';
 import { copy } from '@/constants/copy';
 import type { Patient } from '@/data/types';
 import { useAppStore } from '@/store/useAppStore';
+import { haptics } from '@/lib/haptics';
 import { showToast } from '@/store/useToast';
 import { color, radius, space, tap, type } from '@/theme';
 
@@ -11,10 +14,30 @@ import { color, radius, space, tap, type } from '@/theme';
 export function PatientHeader({ patient, canEdit }: { patient: Patient; canEdit: boolean }) {
   const [draft, setDraft] = useState<string | null>(null);
 
+  const [busy, setBusy] = useState(false);
+
+  // On the server first. Nothing on the screen changes until it is saved.
+  const change = async (what: { room?: string; isDementia?: boolean }, local: () => void, done: string) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      if (SERVER) await updateCare(patient.id, what);
+      else local();
+      setDraft(null);
+      showToast(done);
+    } catch (e) {
+      showToast(errorMessage(e));
+    }
+    setBusy(false);
+  };
   const save = () => {
-    useAppStore.getState().setRoom(patient.id, draft ?? '');
-    setDraft(null);
-    showToast(copy.patient.roomSaved);
+    const room = draft ?? '';
+    change({ room }, () => useAppStore.getState().setRoom(patient.id, room), copy.patient.roomSaved);
+  };
+  const toggleMemory = () => {
+    const on = !patient.isDementia;
+    haptics.select();
+    change({ isDementia: on }, () => useAppStore.getState().setDementia(patient.id, on), on ? copy.patient.memoryOn : copy.patient.memoryOff);
   };
 
   if (!canEdit && !patient.room) return null;
@@ -50,8 +73,14 @@ export function PatientHeader({ patient, canEdit }: { patient: Patient; canEdit:
           <AppText tone="muted">{copy.patient.roomHelp}</AppText>
           <View style={styles.row}>
             <SecondaryButton label={copy.common.cancel} height={tap.min} style={styles.flex} onPress={() => setDraft(null)} />
-            <PrimaryButton label={copy.patient.saveRoom} height={tap.min} style={styles.flex} disabled={!draft.trim() && !patient.room} onPress={save} />
+            <PrimaryButton label={copy.patient.saveRoom} height={tap.min} style={styles.flex} disabled={busy || (!draft.trim() && !patient.room)} onPress={save} />
           </View>
+        </View>
+      ) : null}
+      {canEdit ? (
+        <View>
+          <CheckRow on={patient.isDementia} label={copy.patient.memory} onPress={toggleMemory} />
+          <AppText tone="muted">{copy.patient.memoryHelp}</AppText>
         </View>
       ) : null}
     </View>

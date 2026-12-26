@@ -36,6 +36,7 @@ export type Handover = {
   id: string; patientId: string; shiftEndAt: number;
   acknowledgedBy: string | null; acknowledgedAt: number | null;
   fromId: string | null; message: string;
+  toId?: string | null; // only from the server, where several nurses can share a patient
   rejectedBy: string | null; rejectedAt: number | null;
   returned: boolean; // came back because the other nurse rejected it, so it cannot be rejected again
 };
@@ -45,15 +46,15 @@ export type HandoverRequest = { id: string; patientId: string; byId: string; at:
 
 export type Visitor = {
   id: string; patientId: string; name: string; relationship: string; visitPurpose: string;
-  visitedAt: number; consentGiven: true; consentRecordedBy: string; photoUri: string | null;
+  visitedAt: number; consentGiven: boolean; consentRecordedBy: string; photoUri: string | null;
   voiceUri: string | null; voiceMs: number;
   promptLanguage: Language; // what the patient hears the reminder in
+  check?: VisitorCheck; // only from the server
 };
 
-// Only from the server: who to call first, and whether they know each visitor.
+// Only from the server: who to call first, and whether they know a visitor.
 export type FirstContact = { name: string; relationship: string; email: string; phone: string; updatedAt: string };
 export type VisitorCheck = {
-  id: string; patientId: string; name: string; relationship: string; addedAt: number;
   status: 'not_checked' | 'waiting' | 'approved' | 'refused';
   contactName: string; checkedAt: number | null; calledBy: string | null; // null: answered by email
   emailSent: boolean; expiresAt: number | null;
@@ -61,8 +62,8 @@ export type VisitorCheck = {
 
 export type AuditEntry = {
   id: string; timestamp: number; actorId: string;
-  action: 'create' | 'edit' | 'confirm' | 'reject' | 'acknowledge' | 'undo' | 'sync' | 'withdraw';
-  entity: 'note' | 'proposal' | 'handover' | 'visitor' | 'request' | 'room'; entityId: string; patientId: string;
+  action: 'create' | 'edit' | 'confirm' | 'reject' | 'acknowledge' | 'undo' | 'sync' | 'withdraw' | 'visit';
+  entity: 'note' | 'proposal' | 'handover' | 'visitor' | 'request' | 'room' | 'patient' | 'assignment' | 'contact'; entityId: string; patientId: string;
 };
 
 export type Draft = {

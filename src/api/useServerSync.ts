@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { useAppStore } from '@/store/useAppStore';
 import { SERVER } from './client';
-import { refresh } from './server';
+import { syncNow } from './server';
 
 const EVERY_MS = 10_000;
 
@@ -12,9 +12,9 @@ export function useServerSync(signedIn: boolean) {
     if (!SERVER || !signedIn) return;
     let running = false; // a slow connection must not start a second load over the first
     const run = async () => {
-      if (running || AppState.currentState !== 'active') return;
+      if (running || useAppStore.getState().offline || AppState.currentState !== 'active') return;
       running = true;
-      await refresh().catch(() => useAppStore.setState({ offline: true }));
+      await syncNow().catch(() => useAppStore.setState((s) => ({ unreachable: !s.offline })));
       running = false;
     };
     const timer = setInterval(run, EVERY_MS);

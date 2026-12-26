@@ -9,6 +9,14 @@ export const organizations: Organization[] = [
 
 // Sign-in details for the demo. Everyone uses the same password.
 export const DEMO_PASSWORD = 'aaram-demo';
+// The nurses in the server's demo data, for switching between them. Real accounts are never listed here.
+export const SERVER_DEMO_PASSWORD = 'AaramDemo@123';
+export const serverDemoStaff = [
+  { email: 'anjali@aaram.test', name: 'Anjali Rao' },
+  { email: 'priya@aaram.test', name: 'Priya Reddy' },
+  { email: 'rahul@aaram.test', name: 'Rahul Kumar' },
+];
+
 export const demoAccounts = [
   { nurseId: 'n1', orgId: 'org1', email: 'asha@example.com' },
   { nurseId: 'n2', orgId: 'org1', email: 'lakshmi@example.com' },

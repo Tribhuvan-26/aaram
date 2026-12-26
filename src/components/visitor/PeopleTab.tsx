@@ -2,18 +2,22 @@ import { useRouter } from 'expo-router';
 import { Plus, UsersRound } from '@/components/icons';
 import { useMemo, useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
-import { AppText, Avatar, Card, EmptyState, PrimaryButton, SecondaryButton, SectionTitle, TextButton } from '@/components/ui';
+import { SERVER } from '@/api/client';
+import { AppText, Avatar, Card, EmptyState, InfoNote, PrimaryButton, SecondaryButton, SectionTitle, TextButton } from '@/components/ui';
 import { copy } from '@/constants/copy';
 import type { Patient, Visitor } from '@/data/types';
 import { firstName, formatDate } from '@/lib/format';
 import { useAppStore } from '@/store/useAppStore';
 import { color, radius, space, tap, type } from '@/theme';
+import { FirstContactCard } from './FirstContactCard';
 import { NursePrompt } from './NursePrompt';
+import { VisitorCheckPanel } from './VisitorCheckPanel';
 import { VoicePlayer } from './VoicePlayer';
 
 export function PeopleTab({ patient, canEdit }: { patient: Patient; canEdit: boolean }) {
   const router = useRouter();
   const visitors = useAppStore((s) => s.visitors);
+  const contact = useAppStore((s) => s.contacts[patient.id]);
   const [query, setQuery] = useState('');
   const [prompt, setPrompt] = useState<Visitor | null>(null);
   const mine = useMemo(
@@ -26,7 +30,9 @@ export function PeopleTab({ patient, canEdit }: { patient: Patient; canEdit: boo
 
   return (
     <View style={styles.list}>
+      {SERVER && canEdit ? <FirstContactCard patientId={patient.id} /> : null}
       <SectionTitle>{copy.people.heading}</SectionTitle>
+      {contact ? <InfoNote text={copy.contact.id} /> : null}
       {mine.length > 5 ? (
         <TextInput
           value={query}
@@ -57,7 +63,16 @@ export function PeopleTab({ patient, canEdit }: { patient: Patient; canEdit: boo
               <AppText variant="caption" tone="muted">{formatDate(v.visitedAt)}</AppText>
             </View>
           </View>
+          <VisitorCheckPanel visitor={v} canEdit={canEdit} />
           {v.voiceUri ? <VoicePlayer uri={v.voiceUri} ms={v.voiceMs} name={v.name} /> : null}
+          {canEdit ? (
+            <SecondaryButton
+              height={tap.min}
+              label={copy.again.action}
+              a11yLabel={`${copy.again.action}, ${v.name}`}
+              onPress={() => router.push(`/visitor/again?patientId=${patient.id}&visitorId=${v.id}`)}
+            />
+          ) : null}
           <View style={styles.actions}>
             <PrimaryButton
               height={tap.min}

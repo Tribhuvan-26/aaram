@@ -46,3 +46,12 @@ export async function processJobs(generate: Generate = callModel): Promise<numbe
   await Promise.all(jobs.map((job) => processJob(job, generate)));
   return jobs.length;
 }
+
+/**
+ * Reads one note now, for the nurse who is waiting to check its facts. Does
+ * nothing if the worker has it already, or if it was read before.
+ */
+export async function processNote(observationId: string, generate: Generate = callModel): Promise<void> {
+  const jobs = await claimJobs(AT_ONCE, observationId);
+  await Promise.all(jobs.map((job) => processJob(job, generate)));
+}

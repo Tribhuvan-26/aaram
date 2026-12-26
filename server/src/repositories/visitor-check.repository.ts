@@ -44,6 +44,18 @@ export async function cancelLinks(db: Db, patientId: string): Promise<void> {
   );
 }
 
+/** The visitor's name changed, so an answer or a link about the old one no longer counts. */
+export async function resetCheck(db: Db, visitorId: string): Promise<void> {
+  await db.query(
+    `UPDATE visitors SET check_status = 'not_checked', check_method = NULL,
+       check_contact_name = NULL, checked_by = NULL, checked_at = NULL,
+       check_token_hash = NULL, check_expires_at = NULL,
+       check_email_sent_at = NULL
+     WHERE id = $1`,
+    [visitorId]
+  );
+}
+
 export async function lockVisitor(db: Db, patientId: string, visitorId: string) {
   const result = await db.query<{
     full_name: string;

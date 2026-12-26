@@ -108,16 +108,17 @@ it("lets only one of two rival candidates win a race", async () => {
   expect(statuses.sort()).toEqual([200, 409]);
 });
 
-it("hides candidates of another patient and of unassigned patients", async () => {
+it("keeps candidates of other and of unassigned patients from being decided", async () => {
   const id = await candidate("Secret", "other");
   const other = await newPatient(admin, NURSE.priya);
   expect(
     (await priya.post(`/patients/${other}/card-fields/${id}/confirm`)).status
   ).toBe(404);
   const unassigned = await newPatient(admin);
-  expect((await priya.get(`/patients/${unassigned}/card-fields`)).status).toBe(
-    404
-  );
+  expect(
+    (await priya.post(`/patients/${unassigned}/card-fields/${id}/confirm`))
+      .status
+  ).toBe(404);
 });
 
 it("defaults to confirmed facts and rejects unknown statuses", async () => {

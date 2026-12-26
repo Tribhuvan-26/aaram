@@ -84,9 +84,12 @@ const leaseLost = () => new HttpError(409, "Job lease lost");
 const collapse = (value: string) => value.replace(/\s+/g, " ").trim();
 
 /** Claims due jobs for ten minutes each, including abandoned ones. */
-export async function claimJobs(limit = 1): Promise<jobs.ClaimedJob[]> {
+export async function claimJobs(
+  limit = 1,
+  observationId?: string
+): Promise<jobs.ClaimedJob[]> {
   await jobs.failExhaustedJobs(pool);
-  return jobs.claimJobs(pool, limit);
+  return jobs.claimJobs(pool, limit, observationId);
 }
 
 /** Stores a job's candidate facts as pending and completes it, or does neither. */

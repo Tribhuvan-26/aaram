@@ -4,16 +4,19 @@ import { Redirect, useLocalSearchParams, usePreventRemove, useRouter } from 'exp
 import { Camera, Image as ImageIcon } from '@/components/icons';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { AppText, AskSheet, Card, CheckRow, ChoiceChips, Field, FormFooter, NotFound, PrimaryButton, Screen, ScreenHeader, SecondaryButton, underHeader } from '@/components/ui';
+import { AppText, AskSheet, Card, CheckRow, ChoiceChips, Field, FormFooter, InfoNote, NotFound, PrimaryButton, Screen, ScreenHeader, SecondaryButton, underHeader } from '@/components/ui';
 import { copy } from '@/constants/copy';
 import { LanguageChips } from '@/components/note/LanguageChips';
+import { errorMessage, mediaSource, SERVER } from '@/api/client';
+import { saveVisitor } from '@/api/visitors';
 import { PromptText } from '@/components/visitor/PromptText';
+import { isClearPurpose, PurposeField } from '@/components/visitor/PurposeField';
 import type { Language, Patient, Visitor } from '@/data/types';
 import { VoiceRecorder, type Voice } from '@/components/visitor/VoiceRecorder';
 import { firstName, withRoom } from '@/lib/format';
 import { haptics } from '@/lib/haptics';
 import { useLeave } from '@/lib/useLeave';
-import { cleanPurpose as clean, isVaguePurpose } from '@/lib/visit';
+import { cleanPurpose as clean } from '@/lib/visit';
 import { useCurrentNurse } from '@/store/selectors';
 import { useAppStore } from '@/store/useAppStore';
 import { showToast } from '@/store/useToast';
@@ -45,20 +48,21 @@ function VisitorForm({ patient, visitor }: { patient: Patient; visitor?: Visitor
   const [other, setOther] = useState(listed ? '' : visitor?.relationship ?? '');
   const [purpose, setPurpose] = useState(visitor?.visitPurpose ?? '');
   const [promptLanguage, setPromptLanguage] = useState<Language>(visitor?.promptLanguage ?? patient.language);
-  const [consent, setConsent] = useState(!!visitor);
+  const [consent, setConsent] = useState(visitor?.consentGiven ?? false);
   const [photoUri, setPhotoUri] = useState<string | null>(visitor?.photoUri ?? null);
   const [voice, setVoice] = useState<Voice | null>(visitor?.voiceUri ? { uri: visitor.voiceUri, ms: visitor.voiceMs } : null);
   const [recording, setRecording] = useState(false);
   const [photoError, setPhotoError] = useState<string | null>(null);
-  const [touched, setTouched] = useState({ name: false, other: false, purpose: false });
+  const [touched, setTouched] = useState({ name: false, other: false });
   const [finished, setFinished] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const contact = useAppStore((s) => s.contacts[patient.id]);
   const [ask, setAsk] = useState<{ repeat: () => void } | null>(null);
 
   const cleanName = name.trim();
   const relationship = (choice === OTHER ? other : choice ?? '').trim();
   const cleanPurpose = clean(purpose);
-  const vague = !!cleanPurpose && isVaguePurpose(cleanPurpose);
-  const worded = !!cleanName && !!relationship && !!cleanPurpose && !vague;
+  const worded = !!cleanName && !!relationship && isClearPurpose(purpose);
   const complete = worded && consent && !!photoUri && !recording;
   const now = JSON.stringify([name, choice, other, purpose, consent, photoUri, voice?.uri, promptLanguage]);
   const [initial] = useState(now);
@@ -97,18 +101,29 @@ function VisitorForm({ patient, visitor }: { patient: Patient; visitor?: Visitor
     }
   };
 
-  const save = () => {
-    if (!complete || finished) return;
+  const save = async () => {
+    if (!complete || finished || busy) return;
     const input = {
       patientId: patient.id, name: cleanName, relationship, visitPurpose: cleanPurpose, consentGiven: consent, photoUri,
       voiceUri: voice?.uri ?? null, voiceMs: voice?.ms ?? 0, promptLanguage,
     };
-    if (visitor) useAppStore.getState().updateVisitor(visitor.id, input);
+    let done: string = t.saved;
+    if (SERVER) {
+      setBusy(true);
+      try {
+        const saved = await saveVisitor(input, visitor?.id);
+        if (!visitor && saved.check_status === 'waiting') done = saved.check_email_sent_at ? copy.contact.sent : copy.contact.notSent;
+      } catch (e) {
+        setBusy(false);
+        showToast(errorMessage(e)); // the form stays filled in, ready to send again
+        return;
+      }
+    } else if (visitor) useAppStore.getState().updateVisitor(visitor.id, input);
     else useAppStore.getState().addVisitor(input);
     haptics.success();
     setFinished(true);
     disablePrevention();
-    showToast(t.saved);
+    showToast(done);
     if (router.canGoBack()) router.back();
     else router.replace(patientHref);
   };
@@ -144,21 +159,7 @@ function VisitorForm({ patient, visitor }: { patient: Patient; visitor?: Visitor
             </View>
           </Card>
           <Card style={styles.card}>
-            <Field
-              label={t.purpose}
-              prefix={t.purposePrefix}
-              help={t.purposeHelp}
-              value={purpose}
-              onChangeText={setPurpose}
-              maxLength={80}
-              autoCapitalize="none"
-              onBlur={() => setTouched((s) => ({ ...s, purpose: true }))}
-              error={touched.purpose && !cleanPurpose ? t.purposeError : touched.purpose && vague ? t.purposeVague : undefined}
-            >
-              <View style={styles.wrap} accessibilityRole="radiogroup" accessibilityLabel={t.purpose}>
-                <ChoiceChips options={t.purposes.map((p) => ({ value: p, label: p }))} value={cleanPurpose} onChange={setPurpose} />
-              </View>
-            </Field>
+            <PurposeField value={purpose} onChange={setPurpose} />
             <View style={styles.gap}>
               <AppText variant="bodyStrong">{t.promptLanguage(firstName(patient.name))}</AppText>
               <LanguageChips start label={t.promptLanguage(firstName(patient.name))} value={promptLanguage} onChange={setPromptLanguage} />
@@ -182,7 +183,7 @@ function VisitorForm({ patient, visitor }: { patient: Patient; visitor?: Visitor
               {photoUri ? (
                 <>
                   <Image
-                    source={{ uri: photoUri }}
+                    source={mediaSource(photoUri)}
                     style={styles.photo}
                     contentFit="cover"
                     accessibilityLabel={t.photo}
@@ -208,9 +209,10 @@ function VisitorForm({ patient, visitor }: { patient: Patient; visitor?: Visitor
               <VoiceRecorder value={voice} name={cleanName} disabled={!consent} onChange={setVoice} onRecording={setRecording} />
             </View>
           </Card>
+          {contact && !visitor ? <InfoNote text={copy.contact.willAsk(contact.name)} /> : null}
         </ScrollView>
         <FormFooter hideWhileTyping>
-          <PrimaryButton label={t.save} disabled={!complete} onPress={save} />
+          <PrimaryButton label={busy ? t.saving : t.save} disabled={!complete || busy} onPress={save} />
         </FormFooter>
       <AskSheet
         visible={!!ask}

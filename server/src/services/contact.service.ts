@@ -1,5 +1,6 @@
 import { pool } from "../db/pool.js";
 import { withTransaction } from "../db/transaction.js";
+import { HttpError } from "../errors.js";
 import { recordAudit } from "../repositories/audit.repository.js";
 import * as contacts from "../repositories/contact.repository.js";
 import { lockPatient } from "../repositories/patient.repository.js";
@@ -17,6 +18,10 @@ export async function setContact(
   return withTransaction(async (db) => {
     await lockPatient(db, patientId);
     const before = await contacts.findContact(db, patientId);
+    // Whoever holds this address can approve visitors, so a nurse must not swap it.
+    if (before && user.role !== "admin") {
+      throw new HttpError(403, "Only an administrator can change the first contact");
+    }
     const contact = await contacts.saveContact(db, patientId, user.id, input);
     await cancelLinks(db, patientId);
     // Whoever holds this address can approve visitors, so both are recorded.

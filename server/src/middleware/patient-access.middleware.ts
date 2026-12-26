@@ -32,6 +32,33 @@ export async function hasPatientAccess(
   return result.rows.length > 0;
 }
 
+/** Everyone on the staff may read an active patient; the Central Log is shared. */
+export async function requirePatientRead(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  // Anything but reading still needs an assignment.
+  if (req.method !== "GET" && req.method !== "HEAD") {
+    return requirePatientAccess(req, res, next);
+  }
+
+  try {
+    const { patientId } = parse(patientParams, req.params);
+    const found = await pool.query(
+      "SELECT 1 FROM patients WHERE id = $1 AND is_active = TRUE",
+      [patientId]
+    );
+    if (found.rows.length === 0) {
+      res.status(404).json({ error: "Patient not found or unavailable" });
+      return;
+    }
+    next();
+  } catch (error) {
+    next(error);
+  }
+}
+
 export async function requirePatientAccess(
   req: AuthenticatedRequest,
   res: Response,

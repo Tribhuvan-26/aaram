@@ -79,3 +79,27 @@ handoverRouter.post(
     });
   }
 );
+
+handoverRouter.post(
+  "/:handoverId/reject",
+  async (req: AuthenticatedRequest, res) => {
+    const { patientId, handoverId } = parse(handoverParams, req.params);
+    res.json({
+      handover: await service.rejectHandover(req.user!, patientId, handoverId),
+    });
+  }
+);
+
+handoverRouter.post(
+  "/:handoverId/take-back",
+  async (req: AuthenticatedRequest, res) => {
+    const { patientId, handoverId } = parse(handoverParams, req.params);
+    res.json({
+      handover: await service.takeBackHandover(
+        req.user!,
+        patientId,
+        handoverId
+      ),
+    });
+  }
+);

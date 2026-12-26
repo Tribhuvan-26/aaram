@@ -3,7 +3,7 @@ import type { Language } from '@/data/types';
 type Person = { name: string; relationship: string; purpose: string };
 
 export const promptInEnglish = ({ name, relationship, purpose }: Person) =>
-  `This is ${name}, your ${relationship.toLowerCase()}. They came to ${purpose}.`;
+  [`This is ${name}${relationship ? `, your ${relationship.toLowerCase()}` : ''}.`, purpose && `They came to ${purpose}.`].filter(Boolean).join(' ');
 
 // Fixed sentences for the choices on the visitor form, keyed by the English choice. Nothing here is machine translated.
 // Both use the respectful plural. Hindi changes the verb for a daughter; the other choices do not say, so none is guessed.

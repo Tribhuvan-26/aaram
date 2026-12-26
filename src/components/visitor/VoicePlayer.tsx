@@ -1,21 +1,36 @@
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { Pause, Play } from '@/components/icons';
-import { useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { mediaSource } from '@/api/client';
 import { StyleSheet, View } from 'react-native';
 import { AppText, Press } from '@/components/ui';
 import { copy } from '@/constants/copy';
 import { firstName, formatTimer } from '@/lib/format';
 import { color, radius, space } from '@/theme';
 
-type Props = { uri: string; ms: number; name: string };
+// `autoPlay` starts it once, as soon as it is ready. `silent` stops it, for example while recording.
+type Props = { uri: string; ms: number; name: string; autoPlay?: boolean; silent?: boolean };
 
-export function VoicePlayer({ uri, ms, name }: Props) {
-  const player = useAudioPlayer(uri, { updateInterval: 100 });
+export function VoicePlayer({ uri, ms, name, autoPlay = false, silent = false }: Props) {
+  const source = useMemo(() => mediaSource(uri), [uri]);
+  const player = useAudioPlayer(source, { updateInterval: 100 });
   const status = useAudioPlayerStatus(player);
   const [failed, setFailed] = useState(false);
   const total = ms / 1000;
   const at = Math.min(status.currentTime, total);
   const label = status.playing ? copy.people.pause : copy.people.play(firstName(name));
+
+  const started = useRef(false);
+  useEffect(() => {
+    if (silent) {
+      started.current = true;
+      player.pause();
+      return;
+    }
+    if (!autoPlay || started.current || !status.isLoaded) return;
+    started.current = true;
+    setAudioModeAsync({ playsInSilentMode: true, allowsRecording: false }).then(() => player.play()).catch(() => setFailed(true));
+  }, [autoPlay, silent, status.isLoaded, player]);
 
   const toggle = async () => {
     setFailed(false);

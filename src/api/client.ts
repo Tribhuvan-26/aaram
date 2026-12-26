@@ -14,9 +14,22 @@ export class ApiError extends Error {
 let token: string | null = null;
 let onSignedOut = () => {};
 export const setToken = (next: string | null) => { token = next; };
+export const getToken = () => token;
+
+// Offline mode is a choice in More. Only signing in and out still use the network.
+let offline = false;
+export const setOffline = (on: boolean) => { offline = on; };
+export const isOffline = () => offline;
+
+export const mediaUrl = (patientId: string, id: string) => `${BASE_URL}/patients/${patientId}/media/${id}`;
+export const isMediaUrl = (uri: string) => !!BASE_URL && uri.startsWith(BASE_URL);
+// Photos and messages on the server open only for signed-in staff. Files on the phone need nothing.
+export const mediaSource = (uri: string) =>
+  (isMediaUrl(uri) && token ? { uri, headers: { Authorization: `Bearer ${token}` } } : { uri });
 export const setSignedOutHandler = (handler: () => void) => { onSignedOut = handler; };
 
-export async function api<T>(method: 'GET' | 'POST', path: string, body?: object | Uint8Array<ArrayBuffer>, timeoutMs = TIMEOUT_MS): Promise<T> {
+export async function api<T>(method: 'GET' | 'POST' | 'PATCH' | 'PUT', path: string, body?: object | Uint8Array<ArrayBuffer>, timeoutMs = TIMEOUT_MS): Promise<T> {
+  if (offline && !path.startsWith('/auth/')) throw new ApiError(0, 'Offline mode is on. Turn it off in More to do this.');
   const sent = token;
   const type = body instanceof Uint8Array ? 'audio/wav' : 'application/json';
   const controller = new AbortController();

@@ -39,7 +39,7 @@ const link = (call = 0) => /\/visitor-check\/[\w-]+/.exec(mail.mock.calls[call]!
 const seen = async () => ({ contact_updated_at: (await priya.get(`/patients/${pid}/contact`)).body.contact.updated_at });
 const answer = (path: string, value: string) => request(app).post(path).type("form").send({ answer: value });
 
-it("lets a nurse read the first contact, but only an administrator change it", async () => {
+it("lets a nurse add a missing first contact, but only an administrator change it", async () => {
   expect((await priya.get(`/patients/${pid}/contact`)).body.contact).toMatchObject(CONTACT);
   expect((await priya.put(`/patients/${pid}/contact`, CONTACT)).status).toBe(403);
   for (const bad of [{ email: "x" }, { phone: "call me" }, { full_name: " " }]) {
@@ -48,6 +48,11 @@ it("lets a nurse read the first contact, but only an administrator change it", a
   const other = await newPatient(admin);
   expect((await priya.get(`/patients/${other}/contact`)).status).toBe(404);
   expect((await admin.get(`/patients/${other}/contact`)).body.contact).toBeNull();
+  expect((await priya.put(`/patients/${other}/contact`, CONTACT)).status).toBe(404); // not assigned
+  const own = await newPatient(admin, NURSE.priya);
+  expect((await priya.put(`/patients/${own}/contact`, CONTACT)).status).toBe(200);
+  expect((await priya.put(`/patients/${own}/contact`, { ...CONTACT, email: "me@example.com" })).status).toBe(403);
+  expect((await priya.get(`/patients/${own}/contact`)).body.contact.email).toBe(CONTACT.email);
 });
 
 it("emails the contact, and approves only when they press the button", async () => {
@@ -114,6 +119,16 @@ it("records an answer given by phone with the nurse's name", async () => {
   expect(res.body.visitor).toMatchObject({ check_status: "approved", check_method: "phone", checked_by_name: "Priya Reddy" });
   expect((await priya.post(path, { known: false, ...(await seen()) })).status).toBe(409);
   expect((await answer(link(), "no")).status).toBe(410);
+});
+
+it("forgets an approval when the name changes, but keeps a refusal", async () => {
+  const visitor = await add();
+  const path = `/patients/${pid}/visitors/${visitor.id}`;
+  await answer(link(), "yes");
+  expect((await priya.patch(path, { visit_purpose: "talk" })).body.visitor.check_status).toBe("approved");
+  expect((await priya.patch(path, { full_name: "Someone Else" })).body.visitor).toMatchObject({ check_status: "not_checked", checked_at: null });
+  await priya.post(`${path}/check-phone`, { known: false, ...(await seen()) });
+  expect((await priya.patch(path, { full_name: "Ravi Kumar" })).body.visitor.check_status).toBe("refused");
 });
 
 it("stops old links when the contact changes", async () => {

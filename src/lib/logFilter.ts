@@ -47,10 +47,10 @@ export function buildLog(
   const notes = data.notes.flatMap((note): NoteItem[] => {
     const shared = base(note.id, note.timestamp, note.patientId, note.authorId);
     if (!shared) return [];
+    const open = data.handovers.find((h) => h.patientId === note.patientId && isOpen(h));
+    const to = data.nurses.find((n) => n.id === open?.toId) ?? holderOf(data.nurses, note.patientId);
     return [{
-      ...shared, kind: 'note', note,
-      holder: holderOf(data.nurses, note.patientId)?.name ?? '',
-      handoverOpen: data.handovers.some((h) => h.patientId === note.patientId && isOpen(h)),
+      ...shared, kind: 'note', note, holder: to?.name ?? '', handoverOpen: !!open,
     }];
   });
 

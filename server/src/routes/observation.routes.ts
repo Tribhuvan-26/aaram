@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Router } from "express";
 import { z } from "zod";
+import { suggestFacts } from "../services/assistant.service.js";
 import * as service from "../services/observation.service.js";
 import type { AuthenticatedRequest } from "../types/auth.js";
 import {
@@ -76,3 +77,8 @@ observationRouter.post(
     });
   }
 );
+
+observationRouter.post("/:observationId/facts", async (req, res) => {
+  const { patientId, observationId } = parse(observationParams, req.params);
+  res.json(await suggestFacts(patientId, observationId));
+});
