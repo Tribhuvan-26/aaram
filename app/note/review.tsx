@@ -17,6 +17,7 @@ import { parseNote } from '@/lib/parseNote';
 import { mergeProposals } from '@/lib/proposals';
 import { useLeave } from '@/lib/useLeave';
 import { useAppStore } from '@/store/useAppStore';
+import { FactCheck } from '@/components/note/FactCheck';
 import { showToast } from '@/store/useToast';
 import { color, noteType, radius, space } from '@/theme';
 
@@ -203,15 +204,18 @@ function Saved({ noteId }: { noteId: string }) {
   return (
     <Screen>
       <Stack.Screen options={{ gestureEnabled: false }} />
+      <ScrollView contentContainerStyle={styles.savedBody}>
       <View style={styles.saved} accessibilityLiveRegion="polite">
         <View style={styles.savedIcon}><CircleCheck size={40} strokeWidth={2} color={color.confirmed} /></View>
         <AppText variant="title" accessibilityRole="header">{copy.note.saved}</AppText>
         <AppText style={styles.centred}>{patient.name} · {formatTime(note.timestamp)}</AppText>
         <AppText tone="muted" style={styles.centred}>
           {note.syncStatus === 'local' ? copy.note.savedLocal : copy.note.savedSynced}
-          {pending > 0 ? ` ${copy.note.needConfirmation(pending)}` : SERVER ? ` ${copy.note.aiNow}` : ''}
+          {!SERVER && pending > 0 ? ` ${copy.note.needConfirmation(pending)}` : ''}
         </AppText>
       </View>
+      {SERVER && note.syncStatus === 'synced' ? <FactCheck note={note} /> : null}
+      </ScrollView>
       <FormFooter>
         <PrimaryButton label={copy.note.viewTimeline} onPress={timeline} />
         <SecondaryButton label={copy.note.done} onPress={done} />
@@ -230,6 +234,7 @@ const styles = StyleSheet.create({
     backgroundColor: color.surface, color: color.ink,
   },
   centred: { textAlign: 'center' },
-  saved: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.sm, padding: space.xxl },
+  savedBody: { flexGrow: 1, justifyContent: 'center', gap: space.xl, padding: space.lg },
+  saved: { alignItems: 'center', justifyContent: 'center', gap: space.sm, padding: space.lg },
   savedIcon: { width: 88, height: 88, borderRadius: radius.pill, backgroundColor: color.confirmedBg, alignItems: 'center', justifyContent: 'center' },
 });

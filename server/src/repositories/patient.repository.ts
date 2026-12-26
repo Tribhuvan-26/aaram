@@ -15,17 +15,22 @@ export interface PatientFields {
 export interface Patient extends Required<PatientFields> {
   id: string;
   is_active: boolean;
+  memory_impairment: boolean;
 }
 
 // Cast the date: pg would parse it as local midnight and shift the day in JSON.
 const COLUMNS = `p.id, p.patient_code, p.full_name,
   p.date_of_birth::text AS date_of_birth,
-  p.room_number, p.preferred_language, p.photo_ref, p.is_active`;
+  p.room_number, p.preferred_language, p.photo_ref, p.is_active,
+  p.memory_impairment`;
+
+export type PatientScopeName = "assigned" | "home";
 
 export async function listPatients(
   db: Db,
   user: AuthUser,
-  page: Page
+  page: Page,
+  scope: PatientScopeName = "assigned"
 ): Promise<Patient[]> {
   const result = await db.query<Patient>(
     `SELECT ${COLUMNS}
@@ -33,7 +38,7 @@ export async function listPatients(
      WHERE ${PATIENT_ACCESS_SQL}
      ORDER BY p.full_name, p.id
      LIMIT $3 OFFSET $4`,
-    [user.role, user.id, page.limit, page.offset]
+    [scope === "home" ? "admin" : user.role, user.id, page.limit, page.offset]
   );
   return result.rows;
 }
@@ -86,7 +91,7 @@ export async function updatePatient(
     `UPDATE patients p
      SET patient_code = $2, full_name = $3, date_of_birth = $4,
          room_number = $5, preferred_language = $6, photo_ref = $7,
-         is_active = $8, updated_at = NOW()
+         is_active = $8, memory_impairment = $9, updated_at = NOW()
      WHERE p.id = $1
      RETURNING ${COLUMNS}`,
     [
@@ -98,6 +103,7 @@ export async function updatePatient(
       patient.preferred_language,
       patient.photo_ref,
       patient.is_active,
+      patient.memory_impairment,
     ]
   );
   return result.rows[0]!;

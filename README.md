@@ -8,7 +8,7 @@ A nursing handover app for Indian old age homes. A nurse opens it at the start o
 
 - **Home** puts unacknowledged handovers and items that need confirmation first.
 - **Quick Note** records a typed or simulated voice note in English, Hindi or Telugu. The original words always stay on screen. Notes in another language offer to switch to the reader's preferred one, but no translation service is connected yet.
-- **Patient pages** show confirmed facts, a timeline and, for dementia patients, familiar visitors with a photo and an optional voice message.
+- **Patient pages** show confirmed facts, a timeline and, for patients with memory impairment, familiar visitors with a photo and an optional voice message. When a visitor returns, the message from their last visit plays to remind the patient.
 - **Sign in and create account** ask for the care home's name and ID. Staff see only their own home.
 - **Hand over** moves patients to another nurse, who can acknowledge or reject it. Any nurse can ask for a handover.
 - **Central Log** is a timeline of every note and activity in the home. All its staff can read it; only the assigned nurse can change a record.
@@ -16,7 +16,7 @@ A nursing handover app for Indian old age homes. A nurse opens it at the start o
 
 The app runs in two ways:
 
-- **With the server** (`server/`): real sign-in and saved notes, voice notes turned into text, facts suggested by AI, an Ask tab, and handovers drafted by AI. A nurse checks everything AI writes. Sign-up, visitors, room editing, moving a patient to another nurse, rejecting a handover and the activity log are not connected yet.
+- **With the server** (`server/`): real sign-in and saved notes, voice notes turned into text, facts suggested by AI, an Ask tab, and handovers drafted by AI. A nurse checks everything AI writes. The Central Log, activity, visitors, rejecting a handover and offline notes use it too. Notes written offline are kept only until the app closes. Sign-up, the organization check and moving a patient to another nurse are not connected yet, so one server must hold only one care home.
 - **On its own**, as described above: sample data in memory, with no network or AI. The sign-in is a placeholder, so do not use a real password. Voice notes use a sample sentence, and everything resets when the app restarts.
 
 ## Run it
@@ -41,6 +41,8 @@ Scan the QR code with Expo Go on Android, or with the Camera app on iPhone.
    EXPO_PUBLIC_API_URL=http://192.168.1.20:3000/api/v1
    ```
 
+   After pulling changes, run `npm run migrate` in `server` before starting it.
+
 3. Start the app again with `npx expo start --clear`. The demo accounts are in [server/docs/API_REFERENCE.md](server/docs/API_REFERENCE.md#demo-accounts).
 
 Notes, questions and recordings are sent to Sarvam AI, so use made-up patients only.
@@ -54,7 +56,7 @@ To sign in, tap **Fill in demo details**, or use one of these with the password 
 | `asha@example.com`, `lakshmi@example.com`, `daniel@example.com` | Aaram Care Home | `AARAM-2026` |
 | `farah@example.com` | Shanti Nivas | `SHANTI-2026` |
 
-To switch nurse without signing out, turn on offline mode or reset the demo data, open **More**.
+To switch nurse without signing out, turn on offline mode or reset the demo data, open **More**. With the server, only its three demo nurses can be switched, and there is no reset.
 
 ## Check it
 

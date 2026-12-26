@@ -6,6 +6,7 @@ import helmet from "helmet";
 import { env } from "./config/env.js";
 import { checkDatabaseConnection } from "./db/pool.js";
 import { HttpError } from "./errors.js";
+import { activityRouter } from "./routes/activity.routes.js";
 import { authRouter } from "./routes/auth.routes.js";
 import { nurseRouter } from "./routes/nurse.routes.js";
 import { patientRouter } from "./routes/patient.routes.js";
@@ -53,6 +54,7 @@ app.get("/api/v1/health", async (_req, res) => {
 app.use("/api/v1/auth", authRouter);
 app.use("/api/v1/patients", patientRouter);
 app.use("/api/v1/nurses", nurseRouter);
+app.use("/api/v1/activity", activityRouter);
 
 app.use((_req, res) => {
   res.status(404).json({

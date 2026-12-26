@@ -8,8 +8,11 @@ import * as patients from "../repositories/patient.repository.js";
 import type { AuthUser } from "../types/auth.js";
 import type { Page } from "../validation.js";
 
-export const listPatients = (user: AuthUser, page: Page) =>
-  patients.listPatients(pool, user, page);
+export const listPatients = (
+  user: AuthUser,
+  page: Page,
+  scope: patients.PatientScopeName
+) => patients.listPatients(pool, user, page, scope);
 
 export const getPatient = (patientId: string) =>
   patients.findPatient(pool, patientId);
@@ -47,7 +50,7 @@ export async function createPatient(
 export async function updatePatient(
   user: AuthUser,
   patientId: string,
-  changes: Partial<patients.Patient>
+  changes: { [K in keyof patients.Patient]?: patients.Patient[K] | undefined }
 ) {
   return withTransaction(async (db) => {
     await patients.lockPatient(db, patientId);
@@ -57,7 +60,10 @@ export async function updatePatient(
       throw new HttpError(404, "Patient not found or unavailable");
     }
 
-    const after = await patients.updatePatient(db, { ...before, ...changes });
+    const after = await patients.updatePatient(db, {
+      ...before,
+      ...(changes as Partial<patients.Patient>),
+    });
     const changed = (Object.keys(changes) as (keyof patients.Patient)[]).filter(
       (key) => before[key] !== after[key]
     );

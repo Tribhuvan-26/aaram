@@ -7,8 +7,8 @@ import { AppState, ScrollView, StyleSheet, View } from 'react-native';
 import { ChoosePatient } from '@/components/note/ChoosePatient';
 import { LanguageChips } from '@/components/note/LanguageChips';
 import { RecordDot, useSoundLevels, Waveform } from '@/components/note/Waveform';
-import { AppText, AskSheet, FieldError, Press, PrimaryButton, Screen, ScreenHeader, SecondaryButton, TextButton, underHeader } from '@/components/ui';
-import { copy } from '@/constants/copy';
+import { AppText, AskSheet, ChoiceChips, FieldError, Press, PrimaryButton, Screen, ScreenHeader, SecondaryButton, TextButton, underHeader } from '@/components/ui';
+import { copy, languageName, languages } from '@/constants/copy';
 import { sampleTranscripts } from '@/data/sampleTranscripts';
 import type { Language, Patient } from '@/data/types';
 import { COLON_LIFT, formatTimer, withRoom } from '@/lib/format';
@@ -36,6 +36,7 @@ function Recorder({ patient }: { patient: Patient }) {
   const focused = useIsFocused();
   const nurse = useCurrentNurse();
   const [language, setLanguage] = useState<Language>(nurse.languages[0]);
+  const [spoken, setSpoken] = useState<Language | 'auto'>('auto'); // with a server, which can hear the language
   const [elapsed, setElapsed] = useState(0);
   const [recording, setRecording] = useState(true);
   const [active, setActive] = useState(true);
@@ -84,16 +85,16 @@ function Recorder({ patient }: { patient: Patient }) {
       return;
     }
     try {
-      const text = await transcribe(patient.id, recording, language);
+      const heard = await transcribe(patient.id, recording, spoken === 'auto' ? null : spoken);
       if (left.current) return; // the nurse closed this screen while waiting
       const { startDraft, updateDraft } = useAppStore.getState();
-      startDraft(patient.id, 'voice', language);
-      updateDraft({ text });
+      startDraft(patient.id, 'voice', heard.language);
+      updateDraft({ text: heard.text });
       router.replace('/note/review');
     } catch (e) {
       setError(errorMessage(e));
     }
-  }, [language, patient.id, router]);
+  }, [spoken, patient.id, router]);
   const again = () => {
     sounds.current = [];
     finished.current = false;
@@ -123,7 +124,17 @@ function Recorder({ patient }: { patient: Patient }) {
   return (
     <Screen header={<ScreenHeader title={copy.note.voiceTitle} subtitle={withRoom(patient)} icon="close" onBack={leave} />}>
       <ScrollView contentContainerStyle={styles.body}>
-        <LanguageChips value={language} onChange={setLanguage} disabled={settled} />
+        {SERVER ? (
+          // Can still be changed after a failure, in case the wrong language was heard.
+          <View style={styles.languages} accessibilityRole="radiogroup" accessibilityLabel={copy.note.language}>
+            <ChoiceChips
+              options={[{ value: 'auto' as const, label: copy.note.anyLanguage }, ...languages.map((l) => ({ value: l, label: languageName[l] }))]}
+              value={spoken}
+              onChange={setSpoken}
+              disabled={!recording && !error}
+            />
+          </View>
+        ) : <LanguageChips value={language} onChange={setLanguage} disabled={settled} />}
         <View style={styles.middle}>
           <Waveform levels={levels} />
           <View style={styles.timer} accessible accessibilityRole="timer" accessibilityLabel={formatTimer(elapsed)}>
@@ -171,6 +182,7 @@ function Recorder({ patient }: { patient: Patient }) {
 
 const styles = StyleSheet.create({
   body: { flexGrow: 1, alignItems: 'center', justifyContent: 'space-between', gap: space.xxl, padding: space.lg, paddingTop: underHeader, paddingBottom: space.xxxl * 2 },
+  languages: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: space.sm },
   middle: { alignItems: 'center', gap: space.lg },
   timer: { flexDirection: 'row' },
   digits: { fontVariant: ['tabular-nums'] },

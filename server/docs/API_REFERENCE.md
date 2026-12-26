@@ -37,7 +37,7 @@ Paths below are relative to the base URL. `GET http://localhost:3000/` (outside 
 - Leave optional properties out rather than sending `null`. Only the optional patient properties accept `null`, which clears them.
 - Unknown properties are ignored.
 - Languages are codes such as `en`, `te` or `en-IN`.
-- `photo_ref`, `audio_ref` and `voice_message_ref` are storage keys such as `visitors/mary.jpg`, up to 500 characters. URLs, `..` and leading slashes are rejected. **The API does not upload or serve files.**
+- `photo_ref`, `audio_ref` and `voice_message_ref` are storage keys such as `visitors/mary.jpg`, up to 500 characters. URLs, `..` and leading slashes are rejected. For an uploaded photo or voice message, use the ID from `POST /patients/{patientId}/media`.
 
 ### GET /health
 
@@ -110,12 +110,13 @@ No body. Returns `204` with an empty response.
 
 | Action | Assigned nurse | Other nurse | Administrator |
 |---|---|---|---|
-| Read a patient and their records | Yes | `404` | Yes |
-| Add and correct observations, record visitors | Yes | `404` | Yes |
+| Read a patient, their records and files, and the staff activity | Yes | Yes | Yes |
+| Add and correct observations, visitors, photos and messages; change the room or memory impairment; ask the AI | Yes | `404` | Yes |
 | Confirm or reject card fields | Yes | `404` | Yes |
 | Create a handover | Yes | `404` | `403` |
 | Confirm a handover | Outgoing nurse only | `404` | `403` |
-| Acknowledge a handover | Incoming nurse only | `404` | `403` |
+| Acknowledge or reject a handover | Incoming nurse only | `404` | `403` |
+| Take back a rejected handover | Outgoing nurse only | `404` | `403` |
 | Create or update patients, manage assignments, list nurses | `403` | `403` | Yes |
 
 - A patient the user can't access gives the same `404` as one that doesn't exist.
@@ -673,17 +674,27 @@ Each observation has a `processing_status` for its **current** version. Correcti
 | `failed` | Gave up after repeated errors. The note itself is safe |
 | `null` | Never queued (some demo notes) |
 
-A separate worker process handles notes. While it isn't running, they stay `pending`, so don't make the user wait for `completed`. There is no endpoint to start or retry processing, and no push notification; reload to see changes.
+A separate worker process handles notes. While it isn't running, they stay `pending`, so don't make the user wait for `completed`. `POST /patients/{patientId}/observations/{observationId}/facts` reads one note at once, for a nurse who is waiting to check its facts. There is no push notification; reload to see changes.
+
+## Shared home
+
+Every nurse can read every active patient, because the Central Log is shared. Changes still need an assignment. The whole database is **one care home**: it must be split by organization before a second home uses it.
+
+- `GET /patients?scope=home` lists every active patient. Without `scope`, only the user's own.
+- `GET /activity` lists what staff did, newest first. `actor_id` limits it to one nurse. Changed values are left out.
+- `PATCH /patients/{patientId}/care` changes `room_number` and `memory_impairment`.
+- `POST .../handovers/{handoverId}/reject` returns a confirmed handover. The patient's assignments don't change. The outgoing nurse calls `.../take-back` once they have seen it.
+- `POST /patients/{patientId}/media?kind=photo&consent_given=true` stores the file in the body, up to 8 MB. Its type is read from the file. Files no visitor uses are deleted after an hour, at the next upload for that patient.
+- `POST .../visitors/{visitorId}/visits` records that the visitor came again. Its purpose and message replace the last ones, so an old message is never played for a newer visit.
 
 ## Not available
 
 These don't exist yet. Don't build screens that depend on them:
 
-- storing files, photos or recordings
+- storing recordings of notes; only visitor photos and messages are stored
 - searching notes directly; use the [questions endpoint](#questions) instead
 - refresh tokens, sign-up, password change and reset
-- editing or deleting handovers, visitors or observations
+- editing handovers or observations, and deleting anything
 - editing card fields or adding them by hand
-- withdrawing a visitor's consent
-- listing inactive patients, and reading the audit log
+- listing inactive patients, and reading old and new values in the audit log
 - push notifications and live updates

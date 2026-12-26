@@ -1,32 +1,32 @@
 INSERT INTO patients (
     id, patient_code, full_name,
-    date_of_birth, room_number, preferred_language
+    date_of_birth, room_number, preferred_language, memory_impairment
 )
 VALUES
 (
     '10000000-0000-4000-8000-000000000001',
     'P001', 'Lakshmi Devi',
-    '1948-05-12', '101', 'te'
+    '1948-05-12', '101', 'te', TRUE
 ),
 (
     '10000000-0000-4000-8000-000000000002',
     'P002', 'Ramesh Rao',
-    '1952-08-21', '102', 'en'
+    '1952-08-21', '102', 'en', FALSE
 ),
 (
     '10000000-0000-4000-8000-000000000003',
     'P003', 'Savitri Amma',
-    '1945-03-15', '103', 'te'
+    '1945-03-15', '103', 'te', TRUE
 ),
 (
     '10000000-0000-4000-8000-000000000004',
     'P004', 'Mohammed Ahmed',
-    '1950-11-09', '104', 'hi'
+    '1950-11-09', '104', 'hi', FALSE
 ),
 (
     '10000000-0000-4000-8000-000000000005',
     'P005', 'Joseph Thomas',
-    '1955-01-27', '105', 'en'
+    '1955-01-27', '105', 'en', FALSE
 )
 ON CONFLICT (id) DO NOTHING;
 

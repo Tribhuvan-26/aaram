@@ -28,8 +28,8 @@ export const copy = {
   confirmedBy: (name: string, date: string) => `Confirmed by ${name} on ${date}`,
   confidential: {
     log: (home: string) => `Confidential. Only staff at ${home} can see this log. Use it to give care, and do not copy, photograph or share it outside the home.`,
-    patient: (nurse: string) => (nurse
-      ? `Confidential. ${nurse} looks after this patient. You can read the record to give care, but only ${nurse} can change it.`
+    patient: (nurses: string[]) => (nurses.length > 0
+      ? `Confidential. ${nurses.join(' and ')} ${nurses.length > 1 ? 'look' : 'looks'} after this patient. You can read the record to give care, but only ${nurses.join(' and ')} can change it.`
       : 'Confidential. You can read the record to give care, but not change it.'),
     agree: 'I will keep patient information confidential, use it only to give care, and not share it outside the home',
   },
@@ -66,7 +66,7 @@ export const copy = {
 
   common: {
     back: 'Back', close: 'Close', cancel: 'Cancel', undo: 'Undo', confirm: 'Confirm', notCorrect: 'Not correct',
-    you: 'you', voice: 'Voice', typed: 'Typed', dementia: 'Dementia',
+    you: 'you', voice: 'Voice', typed: 'Typed', dementia: 'Memory impairment',
     categoryNeeded: 'Category needed',
     chooseCategory: 'Choose a category',
   },
@@ -124,6 +124,8 @@ export const copy = {
     age: (n: number | null) => (n === null ? '' : `${n} years old`),
     addRoom: 'Add room', changeRoom: (room: string) => `Change room, now ${room}`,
     room: 'Room or bed', roomHelp: 'Write it the way your team says it, for example: Room 12, window bed', saveRoom: 'Save room', roomSaved: 'Room saved',
+    memory: 'Memory impairment', memoryHelp: 'Adds the People tab, with cards and voice messages that remind them who is visiting.',
+    memoryOn: 'Memory impairment recorded. The People tab is open.', memoryOff: 'Memory impairment removed. Saved visitors are kept.',
     tabs: { overview: 'Overview', timeline: 'Timeline', people: 'People', ask: 'Ask' },
     review: 'Review', reviewLabel: (category: string, text: string) => `Review ${category}: ${text}`,
     medical: 'Medical', preferences: 'Preferences', careNeeds: 'Care needs', communication: 'Communication',
@@ -141,6 +143,7 @@ export const copy = {
     reject: 'Reject handover', rejectLabel: (name: string) => `Reject handover for ${name}`,
     rejectTitle: 'Reject this handover?', keepHandover: 'Go back',
     rejectBody: (patient: string, nurse: string) => `${patient} goes back to ${nurse}, who will see that you rejected it. Tell ${nurse} in person if care is needed now.`,
+    takeBack: 'Keep looking after them', takenBack: (patient: string) => `${patient} stays with you`,
     rejectedToast: (patient: string, nurse: string) => `${patient} is back with ${nurse}`,
     stillPending: (n: number) => `${plural(n, 'item still needs', 'items still need')} confirmation.`,
     history: 'Handover history',
@@ -198,6 +201,8 @@ export const copy = {
   more: {
     title: 'More', shift: 'My shift', account: 'Account', sync: 'Sync', offline: 'Offline mode',
     offlineOn: 'New notes stay on this device.', offlineOff: 'Notes sync automatically.',
+    offlineOnServer: 'New notes stay on this phone until you turn this off. Closing the app loses them.',
+    syncNow: 'Sync now', syncing: 'Syncing…', upToDate: 'Everything is synced', refused: (n: number) => `${notes(n)} could not be saved. You may no longer be assigned to that patient.`, syncFirst: 'Sync your notes first. Only you can send them.',
     synced: (n: number) => `${notes(n)} synced`,
     tools: 'Prototype tools', switchNurse: 'Switch nurse', viewing: (name: string) => `Now viewing as ${name}`,
     audit: 'Audit log', reset: 'Reset synthetic data', resetHint: 'Removes all changes made in this demo.',
@@ -211,7 +216,7 @@ export const copy = {
     noPatients: 'No patients assigned to you yet.', noNotes: 'You have not recorded any notes yet.',
   },
 
-  audit: { title: 'Audit log', empty: 'No activity recorded yet.' },
+  audit: { title: 'Audit log', everyone: 'Everyone', empty: 'No activity recorded yet.' },
 
   note: {
     whoFor: 'Who is this note about?', voiceTitle: 'Voice note', typedTitle: 'Typed note', reviewTitle: 'Review note',
@@ -232,13 +237,29 @@ export const copy = {
     rules: 'Sorted by simple keyword rules. Check every line.',
     tally: (confirmed: number, pending: number) =>
       `${confirmed} confirmed · ${plural(pending, 'needs', 'need')} checking`,
-    save: 'Save note', saving: 'Saving…', aiLater: 'After you save, AI suggests facts from this note. They appear on the patient’s page for you to check.', aiNow: 'AI is reading it. Suggested facts will appear on the patient’s page for you to check.', empty: 'There is no text to save. Type the note or record again.',
+    save: 'Save note', saving: 'Saving…', aiLater: 'After you save, AI separates the facts in this note and asks you to confirm each one.', anyLanguage: 'Any language', empty: 'There is no text to save. Type the note or record again.',
     discardTitle: 'Discard this note?', discardBody: 'It has not been saved.', keepEditing: 'Keep editing',
     discard: 'Discard note',
     replaceTitle: 'Replace this text?', replaceBody: 'Your edits will be lost.', keepText: 'Keep text',
     saved: 'Note saved', savedLocal: 'Saved on this device.', savedSynced: 'Saved and synced.',
     needConfirmation: (n: number) => `${plural(n, 'item needs', 'items need')} confirmation.`,
     viewTimeline: 'View timeline', done: 'Done',
+  },
+
+  factCheck: {
+    reading: 'AI is looking for facts in this note…', title: 'Is this correct?',
+    help: 'Nothing is added to the patient’s record until you confirm it. What you leave open waits on their page.',
+    said: 'From the note', none: 'No lasting facts were found in this note.',
+    failed: 'The note is saved, but AI could not read it now. Facts may appear on the patient’s page later.',
+  },
+
+  again: {
+    action: 'They are visiting again', title: (name: string) => `${name} is here again`,
+    remind: (patient: string) => `Remind ${patient}`, last: (date: string) => `Last visit, ${date}`,
+    noVoice: 'No voice message from the last visit. Read the sentence aloud.',
+    today: 'Today’s visit', consentFirst: 'Record the visitor’s consent with Edit before you record a message.',
+    voiceHelp: (patient: string) => `Optional. Ask them to say why they came today. ${patient} hears it at the next visit, in place of the last message.`,
+    save: 'Save today’s visit', saved: 'Visit saved', discardTitle: 'Discard this visit?', discard: 'Discard visit',
   },
 
   people: {
@@ -279,7 +300,7 @@ export const copy = {
     record: 'Record message', stop: 'Stop recording', again: 'Record again',
     voiceShort: 'That was too short. Record it again.', voiceFailed: 'The message could not be recorded. Try again.',
     micDenied: 'Microphone access is off. Turn it on in Settings, or save without a message.',
-    save: 'Save visitor', saved: 'Visitor saved',
+    save: 'Save visitor', saving: 'Saving…', saved: 'Visitor saved',
     discardTitle: 'Discard this visitor?', discard: 'Discard visitor',
   },
 };
@@ -290,7 +311,9 @@ const auditVerb: Record<string, string> = {
   'undo proposal': 'reopened a flag', 'acknowledge handover': 'acknowledged a handover',
   'undo handover': 'undid an acknowledgement', 'sync note': 'synced a note',
   'create handover': 'handed over care', 'withdraw handover': 'took back a handover', 'reject handover': 'rejected a handover', 'create request': 'asked for a handover',
-  'edit visitor': 'edited a visitor', 'edit room': 'changed the room',
+  'edit visitor': 'edited a visitor', 'visit visitor': 'recorded a visit', 'edit note': 'corrected a note',
+  'edit patient': 'changed care details', 'create patient': 'added a record', 'edit assignment': 'changed the assigned nurses',
+  'edit room': 'changed the room',
 };
 
 const severalFlags = (action: AuditEntry['action'], n: number) =>

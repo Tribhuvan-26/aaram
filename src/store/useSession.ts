@@ -1,10 +1,11 @@
 import { create } from 'zustand';
-import { ApiError, errorMessage, SERVER, setSignedOutHandler } from '@/api/client';
+import { ApiError, errorMessage, getToken, SERVER, setSignedOutHandler } from '@/api/client';
 import * as server from '@/api/server';
-import { DEMO_PASSWORD, demoAccounts, organizations } from '@/data/mock';
+import { DEMO_PASSWORD, demoAccounts, organizations, SERVER_DEMO_PASSWORD } from '@/data/mock';
 import {
   type Account, type AuthErrors, checkSignIn, checkSignUp, cleanEmail, findOrganization, type SignInForm, type SignUpForm,
 } from '@/lib/auth';
+import type { Language } from '@/data/types';
 import { makeId } from '@/lib/id';
 import { createToken, readToken } from '@/lib/token';
 import { useAppStore } from './useAppStore';
@@ -18,6 +19,7 @@ type Session = {
   signIn: (form: SignInForm) => AuthErrors | null | Promise<AuthErrors | null>; // null when it worked
   signUp: (form: SignUpForm) => AuthErrors | null;
   signOut: () => void;
+  switchDemoNurse: (email: string, language: Language) => Promise<string | null>; // the reason when it did not work
 };
 
 const failed = (errors: AuthErrors) => Object.keys(errors).length > 0;
@@ -68,6 +70,19 @@ export const useSession = create<Session>()((set, get) => ({
       token: createToken(nurseId, org.id),
     }));
     return null;
+  },
+
+  // Signs in to another demo account. The server treats it like any other sign-in.
+  switchDemoNurse: async (email, language) => {
+    const before = getToken();
+    try {
+      set({ token: await server.signIn(email, SERVER_DEMO_PASSWORD, language) });
+      return null;
+    } catch (error) {
+      // The old session is over once the new one has begun, so a half-finished switch signs out.
+      if (getToken() !== before) get().signOut();
+      return errorMessage(error);
+    }
   },
 
   signOut: () => {

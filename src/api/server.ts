@@ -1,14 +1,23 @@
-import type { Draft, Language, Proposal } from '@/data/types';
+import type { Draft, Language, Note, Proposal } from '@/data/types';
 import { useAppStore } from '@/store/useAppStore';
-import { AI_TIMEOUT_MS, api, setToken } from './client';
-import { toAppData, toNote } from './map';
-import type { ApiAnswer, ApiAssignment, ApiFact, ApiHandover, ApiNote, ApiPatient, ApiUser, PatientRecord } from './types';
+import { AI_TIMEOUT_MS, api, ApiError, getToken, isOffline, setOffline, setToken } from './client';
+import { storeRoom, toAppData, toLanguage, toNote } from './map';
+import type { ApiActivity, ApiAnswer, ApiAssignment, ApiFact, ApiHandover, ApiNote, ApiPatient, ApiUser, ApiVisitor, PatientRecord } from './types';
 
 let user: ApiUser | null = null;
 let language: Language = 'en-IN';
 let latest = 0;
 
 const PAGE = 100;
+
+// Notes that have not reached the server. Kept in memory only, and only ever sent as the nurse who wrote them.
+type Unsent = { authorId: string; draft: Draft; id: string; at: string };
+let outbox: Unsent[] = [];
+const mineUnsent = () => outbox.filter((u) => u.authorId === user?.id);
+const toLocalNote = ({ authorId, draft, id, at }: Unsent): Note => ({
+  id, patientId: draft.patientId, authorId, timestamp: Date.parse(at), language: draft.language, originalText: draft.text,
+  source: draft.source, isSampleTranscript: false, syncStatus: 'local', proposals: [],
+});
 
 async function listAll<K extends string, T>(path: string, key: K): Promise<T[]> {
   const all: T[] = [];
@@ -23,36 +32,49 @@ async function listAll<K extends string, T>(path: string, key: K): Promise<T[]> 
 async function readPatient(patient: ApiPatient): Promise<PatientRecord> {
   const path = `/patients/${patient.id}`;
   const facts = (status: string) => listAll<'card_fields', ApiFact>(`${path}/card-fields?status=${status}`, 'card_fields');
-  const [notes, confirmed, pending, rejected, handovers, { assignments }] = await Promise.all([
+  const [notes, confirmed, pending, rejected, handovers, { assignments }, visitors] = await Promise.all([
     listAll<'observations', ApiNote>(`${path}/observations`, 'observations'),
     facts('confirmed'), facts('pending'), facts('rejected'),
     listAll<'handovers', ApiHandover>(`${path}/handovers`, 'handovers'),
     api<{ assignments: ApiAssignment[] }>('GET', `${path}/assignments`),
+    listAll<'visitors', ApiVisitor>(`${path}/visitors`, 'visitors'),
   ]);
-  return { patient, notes, facts: [...confirmed, ...pending, ...rejected], handovers, assignments };
+  return { patient, notes, facts: [...confirmed, ...pending, ...rejected], handovers, assignments, visitors };
 }
 
-// Loads everything this nurse may see into the store. An older answer never replaces a newer one.
+// Loads the whole home into the store. An older answer never replaces a newer one.
 export async function refresh(): Promise<void> {
   const me = user;
   if (!me) return;
   const mine = (latest += 1);
-  const patients = await listAll<'patients', ApiPatient>('/patients', 'patients');
+  const [patients, { activity }] = await Promise.all([
+    listAll<'patients', ApiPatient>('/patients?scope=home', 'patients'),
+    api<{ activity: ApiActivity[] }>('GET', `/activity?limit=${PAGE}`), // the newest are enough for the log
+  ]);
   const records = await Promise.all(patients.map(readPatient));
   if (mine !== latest || user !== me) return;
-  useAppStore.setState({ ...toAppData(me, language, records, Date.now()), offline: false });
+  const data = toAppData(me, language, records, Date.now(), activity);
+  useAppStore.setState({ ...data, notes: [...mineUnsent().map(toLocalNote), ...data.notes], unreachable: false });
 }
 
 const refreshSoon = () => { refresh().catch(() => {}); };
 
 export async function signIn(email: string, password: string, spoken: Language): Promise<string> {
+  const before = getToken();
   setToken(null);
-  const result = await api<{ token: string; user: ApiUser }>('POST', '/auth/login', { email, password });
+  const result = await api<{ token: string; user: ApiUser }>('POST', '/auth/login', { email, password })
+    .catch((e: unknown) => { setToken(before); throw e; }); // when switching, the first nurse stays signed in
+  if (before) {
+    setToken(before);
+    api('POST', '/auth/logout').catch(() => {});
+  }
   setToken(result.token);
+  setOffline(false);
   user = result.user;
   language = spoken;
-  useAppStore.setState({ currentNurseId: user.id, draft: null, requests: [], visitors: [], audit: [] });
-  await refresh();
+  useAppStore.setState({ currentNurseId: user.id, draft: null, requests: [], visitors: [], audit: [], offline: false });
+  await sending?.catch(() => {}); // it was loading for the nurse before this one
+  await syncNow();
   return result.token;
 }
 
@@ -60,26 +82,112 @@ export function signOut() {
   if (user) api('POST', '/auth/logout').catch(() => {}); // signs out on this phone even without a connection
   user = null;
   setToken(null);
-  useAppStore.setState({ patients: [], notes: [], handovers: [], draft: null });
+  setOffline(false);
+  useAppStore.setState({ patients: [], notes: [], handovers: [], visitors: [], audit: [], draft: null, offline: false, unreachable: false });
+}
+
+export const signedInEmail = () => user?.email ?? null;
+
+// Keeps a note on the phone while offline mode is on.
+export function keepNote(draft: Draft, id: string, observedAt: string): string {
+  if (user && !outbox.some((u) => u.id === id)) {
+    const kept = { authorId: user.id, draft, id, at: observedAt };
+    outbox.push(kept);
+    useAppStore.setState((s) => ({ notes: [toLocalNote(kept), ...s.notes] }));
+  }
+  return id;
+}
+
+let sending: Promise<number> | null = null;
+// Sends what is waiting, then loads the home again. The server saves a note once, however often it is sent.
+// Returns how many notes the server refused, for example because the patient has another nurse now. They stay here.
+export function syncNow(): Promise<number> {
+  sending ??= (async () => {
+    let refused = 0;
+    for (const unsent of mineUnsent()) {
+      if (unsent.authorId !== user?.id) break;
+      try {
+        await postNote(unsent.draft, unsent.id, unsent.at);
+      } catch (e) {
+        if (!(e instanceof ApiError) || e.status < 400 || e.status >= 500 || e.status === 401) throw e;
+        refused += 1; // one refused note must not hold up the others
+        continue;
+      }
+      outbox = outbox.filter((u) => u !== unsent);
+      useAppStore.setState((s) => ({ notes: s.notes.filter((n) => n.id !== unsent.id) }));
+    }
+    await refresh();
+    return refused;
+  })().finally(() => { sending = null; });
+  return sending;
+}
+
+export async function setOfflineMode(on: boolean): Promise<number> {
+  setOffline(on);
+  latest += 1; // a load that was already under way must not land after this
+  useAppStore.setState({ offline: on, unreachable: false });
+  return on ? 0 : syncNow();
+}
+
+async function postNote(draft: Draft, id: string, observedAt: string): Promise<ApiNote> {
+  const { observation } = await api<{ observation: ApiNote }>('POST', `/patients/${draft.patientId}/observations`, {
+    capture_type: draft.source === 'voice' ? 'voice' : 'text', raw_transcript: draft.text,
+    language: draft.language.slice(0, 2), client_note_id: id, observed_at: observedAt,
+  });
+  return observation;
 }
 
 // The caller clears the draft, once its own screen no longer needs it.
 // `id` and `at` stay the same when the same note is sent again, so it is saved once.
 export async function sendNote(draft: Draft, id: string, observedAt: string): Promise<string> {
-  const { observation } = await api<{ observation: ApiNote }>('POST', `/patients/${draft.patientId}/observations`, {
-    capture_type: draft.source === 'voice' ? 'voice' : 'text', raw_transcript: draft.text,
-    language: draft.language.slice(0, 2), client_note_id: id, observed_at: observedAt,
-  });
+  if (isOffline()) return keepNote(draft, id, observedAt);
+  let observation: ApiNote;
+  try {
+    observation = await postNote(draft, id, observedAt);
+  } catch (e) {
+    // No answer: keep it here and send it again on its own. The ID stops it from being saved twice.
+    if (e instanceof ApiError && e.status === 0) return keepNote(draft, id, observedAt);
+    throw e;
+  }
   useAppStore.setState((s) => ({ notes: [toNote(observation, []), ...s.notes.filter((n) => n.id !== observation.id)] }));
   refreshSoon();
   return observation.id;
 }
 
 // Speech to text. Neither the recording nor the text is saved: the nurse checks the text first.
-export const transcribe = async (patientId: string, recording: Uint8Array<ArrayBuffer>, spoken: Language) =>
-  (await api<{ transcription: { text: string } }>(
-    'POST', `/patients/${patientId}/transcriptions?language=${spoken.slice(0, 2)}`, recording, AI_TIMEOUT_MS,
-  )).transcription.text;
+// Without a language, the speech service hears which one it is.
+export async function transcribe(patientId: string, recording: Uint8Array<ArrayBuffer>, spoken: Language | null) {
+  const { transcription } = await api<{ transcription: { text: string; language: string } }>(
+    'POST', `/patients/${patientId}/transcriptions${spoken ? `?language=${spoken.slice(0, 2)}` : ''}`, recording, AI_TIMEOUT_MS,
+  );
+  return { text: transcription.text, language: toLanguage(transcription.language) };
+}
+
+const READ_FOR_MS = 60_000;
+// Has the AI read a saved note now. True when it finished; the facts are then on the note, waiting for a nurse.
+export async function readFacts(patientId: string, noteId: string): Promise<boolean> {
+  // The server itself gives up on a note after three attempts, and then says "failed".
+  for (const until = Date.now() + READ_FOR_MS; Date.now() < until;) {
+    const { processing_status: status } = await api<{ processing_status: string }>(
+      'POST', `/patients/${patientId}/observations/${noteId}/facts`, undefined, AI_TIMEOUT_MS,
+    );
+    if (status === 'completed') {
+      await refresh();
+      return true;
+    }
+    if (status === 'failed') return false;
+    if (status === 'processing') await new Promise((done) => setTimeout(done, 3000)); // the worker has it
+  }
+  return false;
+}
+
+export async function updateCare(patientId: string, change: { room?: string; isDementia?: boolean }): Promise<void> {
+  await api('PATCH', `/patients/${patientId}/care`, {
+    ...(change.room === undefined ? {} : { room_number: storeRoom(change.room) }),
+    ...(change.isDementia === undefined ? {} : { memory_impairment: change.isDementia }),
+  });
+  await refresh().catch(() => {});
+}
 
 export async function decideFact(patientId: string, fact: Proposal, accept: boolean): Promise<void> {
   try {
@@ -105,7 +213,7 @@ export async function lastDraft(patientId: string): Promise<ApiHandover | null> 
   return newest?.status === 'draft' ? newest : null;
 }
 
-export async function advanceHandover(patientId: string, id: string, step: 'confirm' | 'acknowledge'): Promise<void> {
+export async function advanceHandover(patientId: string, id: string, step: 'confirm' | 'acknowledge' | 'reject' | 'take-back'): Promise<void> {
   try {
     await api('POST', `/patients/${patientId}/handovers/${id}/${step}`);
   } finally {

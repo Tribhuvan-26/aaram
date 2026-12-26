@@ -75,9 +75,9 @@ it.each(["https://evil.test/x", "../secret", "/etc/passwd"])(
   }
 );
 
-it("requires an assignment", async () => {
+it("requires an assignment to add one", async () => {
   const other = await newPatient(admin);
-  expect((await priya.get(`/patients/${other}/visitors`)).status).toBe(404);
+  expect((await priya.get(`/patients/${other}/visitors`)).status).toBe(200);
   expect(
     (await priya.post(`/patients/${other}/visitors`, { full_name: "M" })).status
   ).toBe(404);

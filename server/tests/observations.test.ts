@@ -74,9 +74,10 @@ describe("GET observations", () => {
     }
   );
 
-  it("requires a token and an assignment", async () => {
+  it("requires a token, but no assignment to read", async () => {
     expect((await request(app).get(url(1))).status).toBe(401);
-    expect((await list(4)).status).toBe(404);
+    expect((await list(4)).status).toBe(200);
+    expect((await create(4, note({}))).status).toBe(404);
   });
 });
 

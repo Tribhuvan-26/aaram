@@ -1,5 +1,4 @@
 import { useRouter } from 'expo-router';
-import { SERVER } from '@/api/client';
 import { Cloud, NotebookPen } from '@/components/icons';
 import { type ComponentRef, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
@@ -38,6 +37,7 @@ export default function Home() {
   const notes = useAppStore((s) => s.notes);
   const handovers = useAppStore((s) => s.handovers);
   const offline = useAppStore((s) => s.offline);
+  const unreachable = useAppStore((s) => s.unreachable);
   const nameOf = useNurseName();
   const inset = useNavInset();
   const part = partOfDay(useHour());
@@ -144,7 +144,7 @@ export default function Home() {
           <View style={styles.sync}>
             <Cloud size={24} strokeWidth={2} color={color.muted} />
             <AppText tone="muted" style={styles.flex}>
-              {offline ? `${SERVER ? copy.home.unreachable : copy.home.offline} ` : ''}{copy.home.sync(local, notes.length - local)}
+              {offline ? `${copy.home.offline} ` : unreachable ? `${copy.home.unreachable} ` : ''}{copy.home.sync(local, notes.length - local)}
             </AppText>
           </View>
         </View>

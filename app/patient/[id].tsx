@@ -13,7 +13,6 @@ import { Avatar, BrandHeader, InfoNote, NotFound, Press, Screen, underHeader } f
 import { PeopleTab } from '@/components/visitor/PeopleTab';
 import { copy } from '@/constants/copy';
 import { firstName } from '@/lib/format';
-import { holderOf } from '@/lib/handover';
 import { useLeave } from '@/lib/useLeave';
 import { useCurrentNurse } from '@/store/selectors';
 import { useAppStore } from '@/store/useAppStore';
@@ -25,13 +24,14 @@ export default function PatientDetail() {
   const leave = useLeave('/patients');
   const nurse = useCurrentNurse();
   const patient = useAppStore((s) => s.patients.find((p) => p.id === id));
-  const holder = useAppStore((s) => holderOf(s.nurses, id));
+  const nurses = useAppStore((s) => s.nurses);
   const inset = useNavInset();
   if (!patient) return <NotFound />;
 
   // Everyone in the home can read a record. Only the assigned nurse can change it.
+  const holders = nurses.filter((n) => n.assignedPatientIds.includes(patient.id)).map((n) => firstName(n.name));
   const assigned = nurse.assignedPatientIds.includes(patient.id);
-  const tabs: PatientTab[] = ['overview', 'timeline', ...(patient.isDementia ? ['people' as const] : []), ...(SERVER ? ['ask' as const] : [])];
+  const tabs: PatientTab[] = ['overview', 'timeline', ...(patient.isDementia ? ['people' as const] : []), ...(SERVER && assigned ? ['ask' as const] : [])];
   const current = tabs.find((t) => t === tab) ?? 'overview';
   const show = (next: PatientTab) => router.setParams({ tab: next });
 
@@ -55,11 +55,11 @@ export default function PatientDetail() {
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.content, { paddingBottom: inset }]}>
         {assigned ? null : (
           <View style={styles.reading}>
-            <InfoNote icon={Lock} text={copy.confidential.patient(firstName(holder?.name ?? ''))} />
-            <AskHandover patient={patient} />
+            <InfoNote icon={Lock} text={copy.confidential.patient(holders)} />
+            {SERVER ? null : <AskHandover patient={patient} />}
           </View>
         )}
-        {current === 'overview' ? <PatientHeader patient={patient} canEdit={assigned && !SERVER} /> : null}
+        {current === 'overview' ? <PatientHeader patient={patient} canEdit={assigned} /> : null}
         {current === 'overview' ? <OverviewTab patient={patient} canEdit={assigned} /> : null}
         {current === 'timeline' ? <TimelineTab patient={patient} canEdit={assigned} onOverview={() => show('overview')} /> : null}
         {current === 'ask' ? <AskTab key={patient.id} patient={patient} /> : null}

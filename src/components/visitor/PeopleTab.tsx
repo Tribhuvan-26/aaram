@@ -58,6 +58,14 @@ export function PeopleTab({ patient, canEdit }: { patient: Patient; canEdit: boo
             </View>
           </View>
           {v.voiceUri ? <VoicePlayer uri={v.voiceUri} ms={v.voiceMs} name={v.name} /> : null}
+          {canEdit ? (
+            <SecondaryButton
+              height={tap.min}
+              label={copy.again.action}
+              a11yLabel={`${copy.again.action}, ${v.name}`}
+              onPress={() => router.push(`/visitor/again?patientId=${patient.id}&visitorId=${v.id}`)}
+            />
+          ) : null}
           <View style={styles.actions}>
             <PrimaryButton
               height={tap.min}

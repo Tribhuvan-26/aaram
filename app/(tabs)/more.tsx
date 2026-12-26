@@ -3,10 +3,12 @@ import { useRouter } from 'expo-router';
 import { ArrowLeftRight, Check, CloudOff, History, LogOut, type LucideIcon, RotateCcw, UsersRound } from '@/components/icons';
 import { type ComponentRef, type ReactNode, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Switch, View } from 'react-native';
-import { SERVER } from '@/api/client';
+import { errorMessage, SERVER } from '@/api/client';
+import { setOfflineMode, signedInEmail, syncNow } from '@/api/server';
 import { useNavInset } from '@/components/nav/useNavInset';
-import { AppText, AskSheet, Avatar, BottomSheet, BrandHeader, cardStyle, Chevron, Press, PrimaryButton, Screen, SectionTitle, underHeader } from '@/components/ui';
+import { AppText, AskSheet, Avatar, BottomSheet, BrandHeader, cardStyle, Chevron, Press, PrimaryButton, Screen, SecondaryButton, SectionTitle, underHeader } from '@/components/ui';
 import { copy, languageNameEnglish } from '@/constants/copy';
+import { serverDemoStaff } from '@/data/mock';
 import type { Nurse } from '@/data/types';
 import { firstName } from '@/lib/format';
 import { haptics } from '@/lib/haptics';
@@ -15,7 +17,7 @@ import { useAppStore } from '@/store/useAppStore';
 import { useOnTabReselect } from '@/store/useTabReselect';
 import { useOrganization, useSession } from '@/store/useSession';
 import { showToast } from '@/store/useToast';
-import { color, space } from '@/theme';
+import { color, space, tap } from '@/theme';
 
 const spoken = (n: Nurse) => n.languages.map((l) => languageNameEnglish[l]).join(', ');
 
@@ -28,13 +30,53 @@ export default function More() {
   const { setOffline, switchNurse, resetData } = useAppStore.getState();
   const [picking, setPicking] = useState(false);
   const [resetting, setResetting] = useState(false);
+  const [busy, setBusy] = useState(false);
   const home = useOrganization();
   const inset = useNavInset();
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   useOnTabReselect('/more', () => scroll.current?.scrollTo({ y: 0 }));
   const local = notes.filter((n) => n.syncStatus === 'local').length;
 
+  const email = SERVER ? signedInEmail() : null;
+  // With a server, only the invented demo nurses can be switched. Everyone else signs in with their own password.
+  const canSwitch = !SERVER || serverDemoStaff.some((d) => d.email === email);
+
+  const online = async (task: () => Promise<number>, done: string) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const refused = await task();
+      showToast(refused > 0 ? copy.more.refused(refused) : done);
+    } catch (e) {
+      showToast(errorMessage(e));
+    }
+    setBusy(false);
+  };
+  // Notes on this phone are sent only by the nurse who wrote them, so they go first.
+  const leaveSafely = async (leave: () => void) => {
+    if (SERVER && local > 0) {
+      if (offline) return showToast(copy.more.syncFirst);
+      try { await syncNow(); } catch { return showToast(copy.more.syncFirst); }
+    }
+    leave();
+  };
+  const switchTo = async (to: (typeof serverDemoStaff)[number]) => {
+    if (busy) return;
+    haptics.select();
+    setBusy(true);
+    const problem = await useSession.getState().switchDemoNurse(to.email, nurse.languages[0]);
+    setBusy(false);
+    setPicking(false);
+    showToast(problem ?? copy.more.viewing(firstName(to.name)));
+  };
+
   const toggleOffline = (on: boolean) => {
+    if (SERVER) {
+      const sent = local;
+      if (on) setOfflineMode(true);
+      else online(() => setOfflineMode(false), copy.more.synced(sent));
+      return;
+    }
     setOffline(on);
     if (!on && local > 0) showToast(copy.more.synced(local));
   };
@@ -58,8 +100,6 @@ export default function More() {
       <ScrollView ref={scroll} contentContainerStyle={[styles.list, { paddingBottom: inset }]}>
         <PrimaryButton icon={ArrowLeftRight} label={copy.handover.action} onPress={() => router.push('/handover')} />
 
-        {SERVER ? null : (
-          <>
         <View style={styles.section}>
           <SectionTitle>{copy.more.sync}</SectionTitle>
           <View style={[cardStyle(), styles.sync]}>
@@ -67,7 +107,7 @@ export default function More() {
               <CloudOff size={24} strokeWidth={2} color={color.primary} />
               <View style={styles.flex}>
                 <AppText variant="bodyStrong">{copy.more.offline}</AppText>
-                <AppText tone="muted">{offline ? copy.more.offlineOn : copy.more.offlineOff}</AppText>
+                <AppText tone="muted">{offline ? (SERVER ? copy.more.offlineOnServer : copy.more.offlineOn) : copy.more.offlineOff}</AppText>
               </View>
               <View style={styles.switch}>
                 <Switch
@@ -82,25 +122,34 @@ export default function More() {
               </View>
             </View>
             <AppText tone="muted">{copy.home.sync(local, notes.length - local)}</AppText>
+            {SERVER ? (
+              <SecondaryButton label={busy ? copy.more.syncing : copy.more.syncNow} height={tap.min} disabled={busy || offline} onPress={() => online(syncNow, copy.more.upToDate)} />
+            ) : null}
           </View>
         </View>
 
         <View style={styles.section}>
           <SectionTitle>{copy.more.tools}</SectionTitle>
           <View style={cardStyle()}>
-            <Row icon={UsersRound} label={copy.more.switchNurse} onPress={() => setPicking(true)} end={<Chevron />} />
-            <View style={styles.line} />
+            {canSwitch ? (
+              <>
+                <Row icon={UsersRound} label={copy.more.switchNurse} onPress={() => leaveSafely(() => setPicking(true))} end={<Chevron />} />
+                <View style={styles.line} />
+              </>
+            ) : null}
             <Row icon={History} label={copy.more.audit} onPress={() => router.push('/audit')} end={<Chevron />} />
-            <View style={styles.line} />
-            <Row icon={RotateCcw} label={copy.more.reset} hint={copy.more.resetHint} tone="critical" onPress={() => setResetting(true)} />
+            {SERVER ? null : (
+              <>
+                <View style={styles.line} />
+                <Row icon={RotateCcw} label={copy.more.reset} hint={copy.more.resetHint} tone="critical" onPress={() => setResetting(true)} />
+              </>
+            )}
           </View>
         </View>
-          </>
-        )}
         <View style={styles.section}>
           <SectionTitle>{copy.more.account}</SectionTitle>
           <View style={cardStyle()}>
-            <Row icon={LogOut} label={copy.auth.signOut} onPress={() => useSession.getState().signOut()} />
+            <Row icon={LogOut} label={copy.auth.signOut} onPress={() => leaveSafely(() => useSession.getState().signOut())} />
           </View>
         </View>
         <View>
@@ -110,7 +159,21 @@ export default function More() {
       </ScrollView>
 
       <BottomSheet visible={picking} title={copy.more.switchNurse} onClose={() => setPicking(false)}>
-        {nurses.map((n) => {
+        {SERVER ? serverDemoStaff.map((d) => (
+          <Press
+            key={d.email}
+            disabled={busy}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: d.email === email, disabled: busy }}
+            accessibilityLabel={d.name}
+            style={styles.row}
+            onPress={() => (d.email === email ? setPicking(false) : switchTo(d))}
+          >
+            <Avatar name={d.name} size={48} />
+            <AppText variant="bodyStrong" style={styles.flex}>{d.name}</AppText>
+            {d.email === email ? <Check size={24} strokeWidth={2} color={color.primary} /> : null}
+          </Press>
+        )) : nurses.map((n) => {
           const on = n.id === nurse.id;
           return (
             <Press

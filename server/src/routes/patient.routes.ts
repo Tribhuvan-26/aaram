@@ -1,7 +1,10 @@
 import { Router } from "express";
 import { z } from "zod";
 import { requireAuth } from "../middleware/auth.middleware.js";
-import { requirePatientAccess } from "../middleware/patient-access.middleware.js";
+import {
+  requirePatientAccess,
+  requirePatientRead,
+} from "../middleware/patient-access.middleware.js";
 import { requireAdmin } from "../middleware/require-admin.middleware.js";
 import * as service from "../services/patient.service.js";
 import type { AuthenticatedRequest } from "../types/auth.js";
@@ -16,6 +19,7 @@ import {
 } from "../validation.js";
 import { cardFieldRouter } from "./card-field.routes.js";
 import { handoverRouter } from "./handover.routes.js";
+import { mediaRouter } from "./media.routes.js";
 import { observationRouter } from "./observation.routes.js";
 import { questionRouter } from "./question.routes.js";
 import { transcriptionRouter } from "./transcription.routes.js";
@@ -35,6 +39,20 @@ const createSchema = z.object({
   photo_ref: mediaRef.nullish(),
 });
 
+// "home" lists every active patient, for reading; the default lists one's own.
+const listSchema = pageSchema.extend({
+  scope: z.enum(["assigned", "home"]).default("assigned"),
+});
+
+// What the nurse at the bedside keeps up to date.
+const careSchema = z
+  .object({
+    room_number: text(30).nullable(),
+    memory_impairment: z.boolean(),
+  })
+  .partial()
+  .refine((changes) => Object.keys(changes).length > 0);
+
 const updateSchema = createSchema
   .extend({ is_active: z.boolean() })
   .partial()
@@ -48,8 +66,8 @@ patientRouter.use(requireAuth, (_req, res, next) => {
 });
 
 patientRouter.get("/", async (req: AuthenticatedRequest, res) => {
-  const page = parse(pageSchema, req.query);
-  res.json({ patients: await service.listPatients(req.user!, page) });
+  const { scope, ...page } = parse(listSchema, req.query);
+  res.json({ patients: await service.listPatients(req.user!, page, scope) });
 });
 
 patientRouter.post("/", requireAdmin, async (req: AuthenticatedRequest, res) => {
@@ -59,7 +77,7 @@ patientRouter.post("/", requireAdmin, async (req: AuthenticatedRequest, res) => 
     .json({ patient: await service.createPatient(req.user!, fields) });
 });
 
-patientRouter.get("/:patientId", requirePatientAccess, async (req, res) => {
+patientRouter.get("/:patientId", requirePatientRead, async (req, res) => {
   const { patientId } = parse(patientParams, req.params);
   res.json({ patient: await service.getPatient(patientId) });
 });
@@ -77,9 +95,21 @@ patientRouter.patch(
   }
 );
 
+patientRouter.patch(
+  "/:patientId/care",
+  requirePatientAccess,
+  async (req: AuthenticatedRequest, res) => {
+    const { patientId } = parse(patientParams, req.params);
+    const changes = parse(careSchema, req.body);
+    res.json({
+      patient: await service.updatePatient(req.user!, patientId, changes),
+    });
+  }
+);
+
 patientRouter.get(
   "/:patientId/assignments",
-  requirePatientAccess,
+  requirePatientRead,
   async (req, res) => {
     const { patientId } = parse(patientParams, req.params);
     res.json({ assignments: await service.listAssignments(patientId) });
@@ -116,19 +146,20 @@ patientRouter.post(
 
 patientRouter.use(
   "/:patientId/observations",
-  requirePatientAccess,
+  requirePatientRead,
   observationRouter
 );
 patientRouter.use(
   "/:patientId/card-fields",
-  requirePatientAccess,
+  requirePatientRead,
   cardFieldRouter
 );
-patientRouter.use("/:patientId/handovers", requirePatientAccess, handoverRouter);
+patientRouter.use("/:patientId/handovers", requirePatientRead, handoverRouter);
 patientRouter.use("/:patientId/questions", requirePatientAccess, questionRouter);
 patientRouter.use(
   "/:patientId/transcriptions",
   requirePatientAccess,
   transcriptionRouter
 );
-patientRouter.use("/:patientId/visitors", requirePatientAccess, visitorRouter);
+patientRouter.use("/:patientId/visitors", requirePatientRead, visitorRouter);
+patientRouter.use("/:patientId/media", requirePatientRead, mediaRouter);

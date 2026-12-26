@@ -36,6 +36,7 @@ export type Handover = {
   id: string; patientId: string; shiftEndAt: number;
   acknowledgedBy: string | null; acknowledgedAt: number | null;
   fromId: string | null; message: string;
+  toId?: string | null; // only from the server, where several nurses can share a patient
   rejectedBy: string | null; rejectedAt: number | null;
   returned: boolean; // came back because the other nurse rejected it, so it cannot be rejected again
 };
@@ -45,15 +46,15 @@ export type HandoverRequest = { id: string; patientId: string; byId: string; at:
 
 export type Visitor = {
   id: string; patientId: string; name: string; relationship: string; visitPurpose: string;
-  visitedAt: number; consentGiven: true; consentRecordedBy: string; photoUri: string | null;
+  visitedAt: number; consentGiven: boolean; consentRecordedBy: string; photoUri: string | null;
   voiceUri: string | null; voiceMs: number;
   promptLanguage: Language; // what the patient hears the reminder in
 };
 
 export type AuditEntry = {
   id: string; timestamp: number; actorId: string;
-  action: 'create' | 'edit' | 'confirm' | 'reject' | 'acknowledge' | 'undo' | 'sync' | 'withdraw';
-  entity: 'note' | 'proposal' | 'handover' | 'visitor' | 'request' | 'room'; entityId: string; patientId: string;
+  action: 'create' | 'edit' | 'confirm' | 'reject' | 'acknowledge' | 'undo' | 'sync' | 'withdraw' | 'visit';
+  entity: 'note' | 'proposal' | 'handover' | 'visitor' | 'request' | 'room' | 'patient' | 'assignment'; entityId: string; patientId: string;
 };
 
 export type Draft = {

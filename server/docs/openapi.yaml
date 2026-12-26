@@ -143,6 +143,25 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         default: { $ref: "#/components/responses/Unexpected" }
 
+  /activity:
+    get:
+      tags: [Activity]
+      operationId: listActivity
+      summary: What staff did for active patients, newest first; for every nurse
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+        - { name: actor_id, in: query, schema: { $ref: "#/components/schemas/Id" } }
+      responses:
+        "200":
+          description: Entries, without the values that changed
+          content:
+            application/json:
+              schema: { type: object, required: [activity], properties: { activity: { type: array, items: { $ref: "#/components/schemas/Activity" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        default: { $ref: "#/components/responses/Unexpected" }
+
   /patients:
     get:
       tags: [Patients]
@@ -215,6 +234,25 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
+        default: { $ref: "#/components/responses/Unexpected" }
+
+  /patients/{patientId}/care:
+    parameters:
+      - $ref: "#/components/parameters/PatientId"
+    patch:
+      tags: [Patients]
+      operationId: updateCare
+      summary: Change the room or memory impairment (assigned nurse)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, minProperties: 1, properties: { room_number: { type: [string, "null"], maxLength: 30 }, memory_impairment: { type: boolean } } }
+      responses:
+        "200": { $ref: "#/components/responses/Patient" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
         default: { $ref: "#/components/responses/Unexpected" }
 
   /patients/{patientId}/assignments:
@@ -392,6 +430,26 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
+        default: { $ref: "#/components/responses/Unexpected" }
+
+  /patients/{patientId}/observations/{observationId}/facts:
+    parameters:
+      - $ref: "#/components/parameters/PatientId"
+      - $ref: "#/components/parameters/ObservationId"
+    post:
+      tags: [Observations]
+      operationId: suggestFacts
+      summary: Suggest facts from this note now, as pending, instead of waiting for the worker
+      responses:
+        "200":
+          description: Read, or left to the worker; list the pending facts next
+          content:
+            application/json:
+              schema: { type: object, properties: { processing_status: { type: string, enum: [pending, processing, completed, failed] } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/AssistantUnavailable" }
         default: { $ref: "#/components/responses/Unexpected" }
 
   /patients/{patientId}/card-fields:
@@ -609,6 +667,40 @@ paths:
         "409": { $ref: "#/components/responses/Conflict" }
         default: { $ref: "#/components/responses/Unexpected" }
 
+  /patients/{patientId}/handovers/{handoverId}/reject:
+    parameters:
+      - $ref: "#/components/parameters/PatientId"
+      - $ref: "#/components/parameters/HandoverId"
+    post:
+      tags: [Handovers]
+      operationId: rejectHandover
+      summary: Refuse a confirmed handover (incoming nurse)
+      responses:
+        "200": { $ref: "#/components/responses/Handover" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        default: { $ref: "#/components/responses/Unexpected" }
+
+  /patients/{patientId}/handovers/{handoverId}/take-back:
+    parameters:
+      - $ref: "#/components/parameters/PatientId"
+      - $ref: "#/components/parameters/HandoverId"
+    post:
+      tags: [Handovers]
+      operationId: takeBackHandover
+      summary: Note that the rejection was seen (outgoing nurse)
+      responses:
+        "200": { $ref: "#/components/responses/Handover" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        default: { $ref: "#/components/responses/Unexpected" }
+
   /patients/{patientId}/questions:
     parameters:
       - $ref: "#/components/parameters/PatientId"
@@ -755,6 +847,100 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         default: { $ref: "#/components/responses/Unexpected" }
 
+  /patients/{patientId}/visitors/{visitorId}:
+    parameters:
+      - $ref: "#/components/parameters/PatientId"
+      - $ref: "#/components/parameters/VisitorId"
+    patch:
+      tags: [Visitors]
+      operationId: updateVisitor
+      summary: Change a visitor
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateVisitor" }
+      responses:
+        "200":
+          description: The visitor
+          content:
+            application/json:
+              schema: { type: object, required: [visitor], properties: { visitor: { $ref: "#/components/schemas/Visitor" } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        default: { $ref: "#/components/responses/Unexpected" }
+
+  /patients/{patientId}/visitors/{visitorId}/visits:
+    parameters:
+      - $ref: "#/components/parameters/PatientId"
+      - $ref: "#/components/parameters/VisitorId"
+    post:
+      tags: [Visitors]
+      operationId: recordVisit
+      summary: The visitor came again; this becomes the last visit
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [visit_purpose], properties: { visit_purpose: { type: string, maxLength: 500 }, voice_message_ref: { type: string }, voice_ms: { type: integer, minimum: 0, maximum: 120000 } } }
+      responses:
+        "200":
+          description: The visitor
+          content:
+            application/json:
+              schema: { type: object, required: [visitor], properties: { visitor: { $ref: "#/components/schemas/Visitor" } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        default: { $ref: "#/components/responses/Unexpected" }
+
+  /patients/{patientId}/media:
+    parameters:
+      - $ref: "#/components/parameters/PatientId"
+    post:
+      tags: [Visitors]
+      operationId: uploadMedia
+      summary: Store a photo or voice message of a visitor who agreed to it
+      parameters:
+        - { name: kind, in: query, required: true, schema: { type: string, enum: [photo, voice] } }
+        - { name: consent_given, in: query, required: true, schema: { type: string, enum: ["true"] } }
+      requestBody:
+        required: true
+        description: The file itself, up to 8 MB. JPEG, PNG, WebP; M4A, WAV, WebM.
+        content:
+          "*/*":
+            schema: { type: string, format: binary }
+      responses:
+        "201":
+          description: Stored; use the ID as photo_ref or voice_message_ref
+          content:
+            application/json:
+              schema: { type: object, required: [media], properties: { media: { type: object, properties: { id: { $ref: "#/components/schemas/Id" }, kind: { type: string }, content_type: { type: string } } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        default: { $ref: "#/components/responses/Unexpected" }
+
+  /patients/{patientId}/media/{mediaId}:
+    parameters:
+      - $ref: "#/components/parameters/PatientId"
+      - $ref: "#/components/parameters/MediaId"
+    get:
+      tags: [Visitors]
+      operationId: getMedia
+      summary: Download a photo or voice message; supports Range
+      responses:
+        "200":
+          description: The file
+          content:
+            "*/*":
+              schema: { type: string, format: binary }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        default: { $ref: "#/components/responses/Unexpected" }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -786,6 +972,16 @@ components:
       schema: { $ref: "#/components/schemas/Id" }
     HandoverId:
       name: handoverId
+      in: path
+      required: true
+      schema: { $ref: "#/components/schemas/Id" }
+    VisitorId:
+      name: visitorId
+      in: path
+      required: true
+      schema: { $ref: "#/components/schemas/Id" }
+    MediaId:
+      name: mediaId
       in: path
       required: true
       schema: { $ref: "#/components/schemas/Id" }
@@ -881,6 +1077,30 @@ components:
           example: { error: Internal server error }
 
   schemas:
+    Activity:
+      type: object
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        actor_id: { $ref: "#/components/schemas/Id" }
+        actor_name: { type: string }
+        patient_id: { $ref: "#/components/schemas/Id" }
+        action: { type: string, example: handover.rejected }
+        entity_type: { type: string }
+        entity_id: { $ref: "#/components/schemas/Id" }
+        created_at: { type: string, format: date-time }
+    UpdateVisitor:
+      type: object
+      minProperties: 1
+      properties:
+        full_name: { type: string, maxLength: 200 }
+        relationship: { type: [string, "null"], maxLength: 100 }
+        visit_purpose: { type: [string, "null"], maxLength: 500 }
+        caption: { type: [string, "null"], maxLength: 500 }
+        photo_ref: { type: [string, "null"] }
+        voice_message_ref: { type: [string, "null"] }
+        voice_ms: { type: integer, minimum: 0, maximum: 120000 }
+        consent_given: { type: boolean }
+        prompt_language: { type: [string, "null"] }
     Id:
       type: string
       format: uuid

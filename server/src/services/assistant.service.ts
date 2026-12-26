@@ -2,12 +2,15 @@ import { pool } from "../db/pool.js";
 import { HttpError } from "../errors.js";
 import { answerQuestion } from "../rag/answer.js";
 import { generateHandover, TooManyNotesError } from "../rag/handover.js";
+import { processNote } from "../rag/jobs.js";
+import { isAiSetUp } from "../rag/provider.js";
 import { transcribe } from "../rag/transcribe.js";
 import { findByGenerationId } from "../repositories/handover.repository.js";
 import type { AuthUser } from "../types/auth.js";
 import type { Period } from "../validation.js";
 import { storeGeneratedHandover } from "./automation.service.js";
 import { requireIncomingNurse } from "./handover.service.js";
+import { getObservation } from "./observation.service.js";
 import { openPatientScope } from "./patient-scope.service.js";
 
 /** A failure must never look like "not enough information" or a quiet shift. */
@@ -28,6 +31,24 @@ export const transcribeNote = (...recording: Parameters<typeof transcribe>) =>
   transcribe(...recording).catch((error) => {
     throw unavailable(error);
   });
+
+/**
+ * Reads a saved note at once instead of waiting for the worker. The facts are
+ * stored as pending, so nothing counts until a nurse confirms it. The status
+ * says whether the reading is finished; if not, the worker tries again.
+ */
+export async function suggestFacts(patientId: string, observationId: string) {
+  await getObservation(patientId, observationId); // 404 for another patient's
+  if (!isAiSetUp()) {
+    throw new HttpError(503, "The assistant is unavailable. Please try again");
+  }
+  await processNote(observationId);
+  const { processing_status } = (await getObservation(
+    patientId,
+    observationId
+  )) as { processing_status?: string };
+  return { processing_status };
+}
 
 export async function ask(user: AuthUser, patientId: string, question: string) {
   const scope = await openPatientScope(user, patientId);

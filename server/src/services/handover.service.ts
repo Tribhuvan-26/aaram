@@ -28,7 +28,7 @@ const audit = (
   actorId: string | null,
   patientId: string,
   handoverId: string,
-  status: "created" | "confirmed" | "acknowledged",
+  status: "created" | "confirmed" | "acknowledged" | "rejected" | "taken_back",
   newValues: object
 ) =>
   recordAudit(db, {
@@ -147,7 +147,69 @@ export async function confirmHandover(
   });
 }
 
+/** Locks a handover that is waiting for this nurse to take over. */
+async function lockForIncoming(
+  db: Db,
+  user: AuthUser,
+  patientId: string,
+  handoverId: string,
+  verb: "acknowledge" | "reject"
+) {
+  await handovers.lockHandover(db, handoverId);
+  const handover = await getHandover(patientId, handoverId, db);
+
+  // With no named incoming nurse, any other assigned nurse may take over.
+  const allowed = handover.incoming_nurse_id
+    ? handover.incoming_nurse_id === user.id
+    : user.role === "nurse" && handover.outgoing_nurse_id !== user.id;
+
+  if (!allowed) {
+    throw new HttpError(403, `Only the incoming nurse can ${verb}`);
+  }
+  if (handover.status !== "confirmed") {
+    throw new HttpError(
+      409,
+      handover.status === "draft"
+        ? "Handover is not confirmed yet"
+        : `Handover is already ${handover.status}`
+    );
+  }
+}
+
 export async function acknowledgeHandover(
+  user: AuthUser,
+  patientId: string,
+  handoverId: string
+) {
+  return withTransaction(async (db) => {
+    await lockForIncoming(db, user, patientId, handoverId, "acknowledge");
+    await handovers.acknowledgeHandover(db, handoverId, user.id);
+    await audit(db, user.id, patientId, handoverId, "acknowledged", {
+      status: "acknowledged",
+      incoming_nurse_id: user.id,
+    });
+    return getHandover(patientId, handoverId, db);
+  });
+}
+
+/** The patient stays with the outgoing nurse, who is shown the rejection. */
+export async function rejectHandover(
+  user: AuthUser,
+  patientId: string,
+  handoverId: string
+) {
+  return withTransaction(async (db) => {
+    await lockForIncoming(db, user, patientId, handoverId, "reject");
+    await handovers.rejectHandover(db, handoverId, user.id);
+    await audit(db, user.id, patientId, handoverId, "rejected", {
+      status: "rejected",
+    });
+    return getHandover(patientId, handoverId, db);
+  });
+}
+
+/** The outgoing nurse has seen the rejection and keeps the patient. */
+export async function takeBackHandover(
   user: AuthUser,
   patientId: string,
   handoverId: string
@@ -155,29 +217,14 @@ export async function acknowledgeHandover(
   return withTransaction(async (db) => {
     await handovers.lockHandover(db, handoverId);
     const handover = await getHandover(patientId, handoverId, db);
-
-    // With no named incoming nurse, any other assigned nurse may take over.
-    const allowed = handover.incoming_nurse_id
-      ? handover.incoming_nurse_id === user.id
-      : user.role === "nurse" && handover.outgoing_nurse_id !== user.id;
-
-    if (!allowed) {
-      throw new HttpError(403, "Only the incoming nurse can acknowledge");
+    if (handover.outgoing_nurse_id !== user.id) {
+      throw new HttpError(403, "Only the outgoing nurse can take it back");
     }
-    if (handover.status !== "confirmed") {
-      throw new HttpError(
-        409,
-        handover.status === "draft"
-          ? "Handover is not confirmed yet"
-          : "Handover is already acknowledged"
-      );
+    if (handover.status !== "rejected" || handover.taken_back_at) {
+      throw new HttpError(409, "No rejected handover to take back");
     }
-
-    await handovers.acknowledgeHandover(db, handoverId, user.id);
-    await audit(db, user.id, patientId, handoverId, "acknowledged", {
-      status: "acknowledged",
-      incoming_nurse_id: user.id,
-    });
+    await handovers.takeBackHandover(db, handoverId);
+    await audit(db, user.id, patientId, handoverId, "taken_back", {});
     return getHandover(patientId, handoverId, db);
   });
 }

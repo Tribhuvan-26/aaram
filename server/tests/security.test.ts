@@ -131,7 +131,31 @@ describe("every documented operation", () => {
     expect(res.body).toEqual({ error: "Authentication required" });
   });
 
-  it.each(operations.filter(([, path]) => path.includes("{patientId}")))(
+  // Reading is shared by the whole staff, for the Central Log.
+  it("lets an unassigned nurse read, but not see hidden patients", async () => {
+    const lists = operations.filter(
+      ([method, path]) => method === "get" && /\{patientId\}(\/[a-z-]+)?$/.test(path)
+    );
+    expect(lists.length).toBeGreaterThan(5);
+    for (const [method, path] of lists) {
+      const query = path.endsWith("card-fields") ? "?status=confirmed" : "";
+      const res = await send(method, path + query, rahulToken);
+      expect(res.status, path).toBe(200);
+      const hidden = await send(
+        method,
+        path.replace("{patientId}", "10000000-0000-4000-8000-000000000006") +
+          query,
+        rahulToken
+      );
+      expect(hidden.status, path).toBe(404);
+    }
+  });
+
+  it.each(
+    operations.filter(
+      ([method, path]) => method !== "get" && path.includes("{patientId}")
+    )
+  )(
     "%s %s is closed to an unassigned nurse",
     async (method, path) => {
       const res = await send(method, path, rahulToken);

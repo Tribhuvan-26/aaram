@@ -26,6 +26,7 @@ export function HandoverCard({ patient, canEdit, onReview, onOverview }: Props) 
   const handovers = useAppStore((s) => s.handovers);
   const nurseId = useAppStore((s) => s.currentNurseId);
   const [rejecting, setRejecting] = useState(false);
+  const [busy, setBusy] = useState(false);
   const { acknowledgeHandover, undoAcknowledgeHandover, rejectHandover } = useAppStore.getState();
   const nameOf = useNurseName();
 
@@ -45,17 +46,22 @@ export function HandoverCard({ patient, canEdit, onReview, onOverview }: Props) 
 
   const shown = rows.slice(0, LIMIT);
 
-  const acknowledge = async () => {
+  const answer = async (step: 'acknowledge' | 'reject' | 'take-back', done: string) => {
+    if (!waiting || busy) return;
+    setBusy(true);
+    try {
+      await advanceHandover(patient.id, waiting.id, step);
+      haptics.success();
+      showToast(done);
+    } catch (e) {
+      showToast(errorMessage(e));
+    }
+    setBusy(false);
+  };
+  const acknowledge = () => {
     if (!waiting) return;
     if (SERVER) {
-      try {
-        await advanceHandover(patient.id, waiting.id, 'acknowledge');
-        haptics.success();
-        showToast(copy.patient.acknowledgedToast);
-      } catch (e) {
-        showToast(errorMessage(e));
-      }
-      return;
+      return answer(waiting.returned ? 'take-back' : 'acknowledge', waiting.returned ? copy.patient.takenBack(firstName(patient.name)) : copy.patient.acknowledgedToast);
     }
     acknowledgeHandover(waiting.id);
     haptics.success();
@@ -65,6 +71,7 @@ export function HandoverCard({ patient, canEdit, onReview, onOverview }: Props) 
   const sender = firstName(nameOf(waiting?.fromId ?? null));
   const reject = () => {
     setRejecting(false);
+    if (SERVER) return void answer('reject', copy.patient.rejectedToast(firstName(patient.name), sender));
     if (!waiting || !rejectHandover(waiting.id)) return;
     haptics.success();
     showToast(copy.patient.rejectedToast(firstName(patient.name), sender));
@@ -111,8 +118,8 @@ export function HandoverCard({ patient, canEdit, onReview, onOverview }: Props) 
       {rows.length > LIMIT ? <AppText variant="bodyStrong" tone="muted">{copy.patient.seeBelow}</AppText> : null}
       {waiting && canEdit ? (
         <View>
-          <PrimaryButton label={copy.patient.acknowledge} a11yLabel={copy.patient.acknowledgeLabel(patient.name)} onPress={acknowledge} />
-          {!SERVER && canReject(waiting, nurseId) ? (
+          <PrimaryButton label={waiting.returned ? copy.patient.takeBack : copy.patient.acknowledge} a11yLabel={waiting.returned ? undefined : copy.patient.acknowledgeLabel(patient.name)} disabled={busy} onPress={acknowledge} />
+          {canReject(waiting, nurseId) ? (
             <TextButton small tone="muted" label={copy.patient.reject} a11yLabel={copy.patient.rejectLabel(patient.name)} onPress={() => setRejecting(true)} />
           ) : null}
         </View>

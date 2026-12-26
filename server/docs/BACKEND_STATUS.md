@@ -121,6 +121,7 @@ Under `/api/v1`. Details are in [API_REFERENCE.md](API_REFERENCE.md).
 | POST | `/auth/logout` | Signed in |
 | GET | `/auth/me` | Signed in |
 | GET | `/nurses` | Administrator |
+| GET | `/activity` | Signed in |
 | GET | `/patients` | Signed in; accessible patients only |
 | POST | `/patients` | Administrator |
 | GET | `/patients/{patientId}` | Patient access |
@@ -143,7 +144,7 @@ Under `/api/v1`. Details are in [API_REFERENCE.md](API_REFERENCE.md).
 | POST | `/patients/{patientId}/questions` | Patient access; needs the AI settings |
 | GET, POST | `/patients/{patientId}/visitors` | Patient access |
 
-"Patient access" means an assigned nurse or an administrator.
+"Patient access" means an assigned nurse or an administrator. Since migration 008, every signed-in nurse can use the `GET` routes of a patient. The routes it added are in [API_REFERENCE.md](API_REFERENCE.md#shared-home).
 
 ## Setup for teammates
 
@@ -196,7 +197,9 @@ After pulling changes, run `npm install` and `npm run migrate`. Never edit a mig
 
 **Features**
 
-- No file upload. Media fields hold only a reference.
+- Only visitor photos and messages can be uploaded.
+- One care home per database: every nurse reads every patient in it.
+- Visitor photos and messages are stored in the database, unencrypted, so backups contain them.
 - Handover drafts can't be edited, and creating one twice makes two.
 - A handover can be stuck if the outgoing nurse loses access before confirming it.
 - Visitor consent can't be withdrawn.
