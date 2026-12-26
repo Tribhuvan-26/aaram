@@ -37,6 +37,8 @@ const envSchema = z.object({
   DB_NAME: z.string().min(1),
   DB_USER: z.string().min(1),
   DB_PASSWORD: z.string().min(1),
+  // Hosted databases need an encrypted connection; the local one has none.
+  DB_SSL: z.stringbool().default(false),
 
   // Where a first contact's phone can reach this server, for the link in the email.
   PUBLIC_URL: z
@@ -47,6 +49,8 @@ const envSchema = z.object({
     .transform((url) => url.replace(/\/+$/, "")),
   MAIL_USER: z.string().default(""),
   MAIL_APP_PASSWORD: z.string().default(""),
+  // For hosts that block email ports: sends through Brevo's web API instead of Gmail.
+  BREVO_KEY: z.string().default(""),
 });
 
 const result = envSchema.safeParse(process.env);
