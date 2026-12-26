@@ -1,5 +1,9 @@
 {
   "build": {
-    "preview": { "distribution": "internal", "android": { "buildType": "apk" } }
+    "preview": {
+      "distribution": "internal",
+      "android": { "buildType": "apk" },
+      "env": { "EXPO_PUBLIC_API_URL": "https://aaram-api.onrender.com/api/v1" }
+    }
   }
 }
