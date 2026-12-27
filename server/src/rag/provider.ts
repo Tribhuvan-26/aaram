@@ -50,7 +50,7 @@ export const callModel: Generate = async (system, user) => {
     "/chat/completions",
     (model) => ({
       model,
-      max_tokens: 4096, // includes thinking; the most Sarvam's starter plan allows
+      max_tokens: 12_288, // includes thinking, which takes over 4096 for a broad question
       temperature: 0.2,
       messages: [
         { role: "system", content: system },
@@ -58,7 +58,7 @@ export const callModel: Generate = async (system, user) => {
       ],
       // No response_format: it makes sarvam-105b skip thinking and return blanks.
     }),
-    25_000 // plus 5 s to embed a question: 30 s in all
+    35_000 // plus 5 s to embed a question: 40 s in all, and the app waits 45
   );
   const choice = reply.choices?.[0];
   if (choice?.finish_reason === "length") throw new CutOffError();

@@ -268,7 +268,7 @@ export const copy = {
     prompt: (name: string) => `Remind ${name}`, edit: 'Edit', addPhoto: 'Add a photo',
     play: (name: string) => `Play ${name}’s message`, pause: 'Pause message', playFailed: 'The message could not be played.', add: 'Add visitor',
     promptEnglish: (text: string) => `In English: ${text}`,
-    promptFallback: (language: string) => `Only the listed relationships and reasons can be said in ${language} for now, so this stays in English.`,
+    promptLeftOut: (words: string[]) => `Left out, because there is no translation yet: ${words.map((w) => `“${w}”`).join(' and ')}. Tell the patient this yourself.`,
     promptSource: (name: string, date: string) =>
       `Recorded by ${name}, ${date}. Confirm who the visitor is before you use this card.`,
     empty: 'No visitors recorded yet.',

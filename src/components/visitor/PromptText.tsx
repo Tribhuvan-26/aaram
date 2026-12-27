@@ -1,8 +1,8 @@
 import { StyleSheet, View } from 'react-native';
 import { AppText } from '@/components/ui';
-import { copy, languageNameEnglish } from '@/constants/copy';
+import { copy } from '@/constants/copy';
 import type { Language } from '@/data/types';
-import { promptIn, promptInEnglish } from '@/lib/prompt';
+import { promptIn } from '@/lib/prompt';
 import { noteType, space, type } from '@/theme';
 
 type Props = { language: Language; name: string; relationship: string; purpose: string; big?: boolean };
@@ -17,8 +17,8 @@ export function PromptText({ language, big = false, ...person }: Props) {
   return (
     <View style={styles.gap}>
       <AppText accessibilityLanguage={said.language} style={[big ? type.title : type.heading, script, centred]}>{said.text}</AppText>
-      {english ? null : <AppText tone="muted" style={centred}>{copy.people.promptEnglish(promptInEnglish(person))}</AppText>}
-      {language !== said.language ? <AppText tone="muted" style={centred}>{copy.people.promptFallback(languageNameEnglish[language])}</AppText> : null}
+      {english ? null : <AppText tone="muted" style={centred}>{copy.people.promptEnglish(said.english)}</AppText>}
+      {said.leftOut.length > 0 ? <AppText tone="muted" style={centred}>{copy.people.promptLeftOut(said.leftOut)}</AppText> : null}
     </View>
   );
 }

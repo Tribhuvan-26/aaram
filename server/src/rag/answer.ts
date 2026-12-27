@@ -76,7 +76,7 @@ export async function answerQuestion(
   const started = Date.now();
   const raw = await generate(RULES, data).catch((error: Error) => {
     // A second try usually fits. Only if quick, so the app's 45 seconds are enough.
-    if (!(error instanceof CutOffError) || Date.now() - started > 12_000) throw error;
+    if (!(error instanceof CutOffError) || Date.now() - started > 4_000) throw error;
     return generate(RULES, data);
   });
   const reply = replySchema.safeParse(parseJson(raw)).data;

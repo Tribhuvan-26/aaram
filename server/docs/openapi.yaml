@@ -708,7 +708,7 @@ paths:
       tags: [Assistant]
       operationId: askQuestion
       summary: Ask the AI about a patient's notes
-      description: Can take about 30 seconds. Nothing is saved.
+      description: Can take up to 40 seconds. Nothing is saved.
       requestBody:
         required: true
         content:
