@@ -24,6 +24,7 @@
         "enableBackgroundPlayback": false
       }]
     ],
-    "experiments": { "typedRoutes": true }
+    "experiments": { "typedRoutes": true },
+    "extra": { "eas": { "projectId": "51215d54-70c4-4801-9ceb-145c544b9884" } }
   }
 }
