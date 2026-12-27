@@ -1,0 +1,28 @@
+# Free hosting for the demo. Synthetic patients only. The database is on Neon.
+services:
+  - type: web
+    name: aaram-api
+    runtime: node
+    plan: free
+    region: singapore
+    branch: feature/deploy
+    rootDir: server
+    # The demo data is added only where it is missing.
+    buildCommand: npm ci --include=dev && npm run build && node dist/db/migrate.js && NODE_ENV=development node dist/db/seed.js
+    # The free plan has no background workers, so the AI worker shares this service.
+    startCommand: export PUBLIC_URL="$RENDER_EXTERNAL_URL"; node dist/worker.js & exec node dist/server.js
+    healthCheckPath: /api/v1/health
+    envVars:
+      - { key: NODE_ENV, value: production }
+      - { key: TRUST_PROXY, value: "1" }
+      - { key: DB_SSL, value: "true" }
+      - { key: DB_NAME, value: aaram_dev }
+      - { key: JWT_SECRET, generateValue: true }
+      - { key: AI_URL, value: "https://api.sarvam.ai/v2" }
+      - { key: AI_MODEL, value: sarvam-105b }
+      - { key: DB_HOST, sync: false }
+      - { key: DB_USER, sync: false }
+      - { key: DB_PASSWORD, sync: false }
+      - { key: AI_KEY, sync: false }
+      - { key: MAIL_USER, sync: false }
+      - { key: BREVO_KEY, sync: false }

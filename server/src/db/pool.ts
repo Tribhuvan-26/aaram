@@ -10,6 +10,7 @@ export const pool = new Pool({
   database: env.DB_NAME,
   user: env.DB_USER,
   password: env.DB_PASSWORD,
+  ssl: env.DB_SSL,
 
   max: 10,
   idleTimeoutMillis: 30000,
