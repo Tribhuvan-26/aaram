@@ -5,7 +5,7 @@ services:
     runtime: node
     plan: free
     region: singapore
-    branch: feature/deploy
+    branch: feature/ui-final
     rootDir: server
     # The demo data is added only where it is missing.
     buildCommand: npm ci --include=dev && npm run build && node dist/db/migrate.js && NODE_ENV=development node dist/db/seed.js
